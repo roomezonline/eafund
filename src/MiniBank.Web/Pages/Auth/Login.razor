@@ -206,27 +206,6 @@
     catch { }
   }
 
-  protected override async Task OnAfterRenderAsync(bool firstRender)
-  {
-    if (!firstRender)
-      return;
-
-    try
-    {
-      await JS.InvokeVoidAsync("eval", @"
-        (async function(){
-          try {
-            if (navigator && navigator.serviceWorker) {
-              const regs = await navigator.serviceWorker.getRegistrations();
-              for (const r of regs) { try { await r.unregister(); } catch {} }
-            }
-          } catch {}
-        })();
-      ");
-    }
-    catch { }
-  }
-
   private string InputCss(string field)
     => _invalid.Contains(field) ? "invalid" : string.Empty;
 

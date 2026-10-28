@@ -7,61 +7,48 @@
   "lang": "fa",
   "start_url": "/?source=pwa",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone"],
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
   "background_color": "#10101a",
   "theme_color": "#6750a4",
-  "splash_pages": null,
   "scope": "/",
   "categories": ["finance", "business", "productivity"],
   "shortcuts": [
     {
-      "name": "خانوارها",
-      "short_name": "خانوارها",
-      "description": "مدیریت خانوارها",
-      "url": "/admin/households",
-      "icons": [
-        {
-          "src": "/icons/shortcut-households.png",
-          "sizes": "96x96"
-        }
-      ]
+      "name": "داشبورد",
+      "short_name": "داشبورد",
+      "description": "مشاهده داشبورد",
+      "url": "/dashboard"
     },
     {
-      "name": "تراکنش جدید",
-      "short_name": "تراکنش",
-      "description": "ثبت تراکنش جدید",
-      "url": "/admin/transactions/new",
-      "icons": [
-        {
-          "src": "/icons/shortcut-transaction.png",
-          "sizes": "96x96"
-        }
-      ]
+      "name": "تراکنش‌های من",
+      "short_name": "تراکنش‌ها",
+      "description": "ریز تراکنش‌های من",
+      "url": "/me/transactions"
     }
   ],
   "screenshots": [],
   "icons": [
     {
-      "src": "/icons/logo_emam_ali.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/logo_emam_ali.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/logo_emam_ali.png",
+      "src": "/icons/icon-192-maskable.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icons/logo_emam_ali.png",
+      "src": "/icons/icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

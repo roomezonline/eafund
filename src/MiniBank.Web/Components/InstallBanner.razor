@@ -1,0 +1,98 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject InstallPromptService InstallPrompt
+
+@if (_visible)
+{
+  <div class="install-banner" role="region" aria-label="نصب اپلیکیشن">
+    <div class="install-banner-icon">
+      <i class="fa-solid fa-mobile-screen-button"></i>
+    </div>
+    <div class="install-banner-body">
+      <div class="install-banner-title">اپلیکیشن صندوق را نصب کنید</div>
+      <div class="install-banner-desc">دسترسی سریع‌تر، تمام‌صفحه و کارکرد آفلاین</div>
+    </div>
+    <div class="install-banner-actions">
+      <button type="button" class="install-banner-later" @onclick="SnoozeAsync">بعداً</button>
+      <button type="button" class="install-banner-btn"
+              onclick="window.appInstall ? appInstall.installOrGuide('mb-install-guide') : document.getElementById('mb-install-guide').click()">
+        <i class="fa-solid fa-download"></i>
+        نصب
+      </button>
+      <button id="mb-install-guide" type="button" style="display:none" @onclick="OpenGuideAsync">نصب</button>
+    </div>
+  </div>
+}
+
+@code {
+  // The banner stays hidden for a week after "بعداً" and forever inside the installed app.
+  private const string SnoozeKey = "pwa-install-banner-until";
+  private static readonly TimeSpan SnoozeFor = TimeSpan.FromDays(7);
+
+  private bool _visible;
+  private DotNetObjectReference<InstallBanner>? _selfRef;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+
+    try
+    {
+      _selfRef ??= DotNetObjectReference.Create(this);
+      await JS.InvokeVoidAsync("appInstall.setBridge", "banner", _selfRef);
+
+      if (await JS.InvokeAsync<bool>("appInstall.isStandalone"))
+      {
+        _visible = false;
+        return;
+      }
+
+      var untilRaw = await JS.InvokeAsync<string?>("localStorage.getItem", SnoozeKey);
+      if (long.TryParse(untilRaw, out var until) && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < until)
+      {
+        _visible = false;
+        return;
+      }
+
+      _visible = true;
+      await InvokeAsync(StateHasChanged);
+    }
+    catch (Exception ex)
+    {
+      Console.WriteLine($"Install banner check failed: {ex.Message}");
+    }
+  }
+
+  private Task OpenGuideAsync() => InstallPrompt.RequestShowAsync();
+
+  [JSInvokable]
+  public async Task OnInstallOutcome(string outcome)
+  {
+    if (outcome != "accepted") return;
+    _visible = false;
+    await InvokeAsync(StateHasChanged);
+  }
+
+  [JSInvokable]
+  public async Task OnAppInstalled()
+  {
+    _visible = false;
+    await InvokeAsync(StateHasChanged);
+  }
+
+  private async Task SnoozeAsync()
+  {
+    _visible = false;
+    try
+    {
+      var until = DateTimeOffset.UtcNow.Add(SnoozeFor).ToUnixTimeMilliseconds();
+      await JS.InvokeVoidAsync("localStorage.setItem", SnoozeKey, until.ToString());
+    }
+    catch (Exception ex)
+    {
+      Console.WriteLine($"Install banner snooze failed: {ex.Message}");
+    }
+  }
+
+  public void Dispose() => _selfRef?.Dispose();
+}

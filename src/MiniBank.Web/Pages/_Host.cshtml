@@ -85,20 +85,9 @@
     <meta name="application-name" content="صندوق امام علی (ع)">
     <meta name="msapplication-TileColor" content="#6750a4">
     <meta name="msapplication-config" content="/browserconfig.xml">
-    <link rel="apple-touch-icon" href="/icons/logo_emam_ali.png">
-    <link rel="mask-icon" href="/icons/logo_emam_ali.png" color="#6750a4">
-    
-    <!-- iOS Splash Screens -->
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-    <link rel="apple-touch-startup-image" href="/icons/logo_emam_ali.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-    <link rel="icon" href="/icons/logo_emam_ali.png" type="image/png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+    <link rel="mask-icon" href="/icons/icon-512.svg" color="#6750a4">
+    <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
     <link rel="preload" href="/fonts/vazir/Vazir-Regular.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
@@ -627,40 +616,20 @@
       })();
     </script>
     <script>
-      // Service Worker registration (enable caching for PWA install)
-      (function(){
-        const disableCaching = false; // set to false to enable PWA install behavior
+      // Register the service worker early so the browser can offer real app installation.
+      (function () {
         if (!('serviceWorker' in navigator)) return;
-        window.addEventListener('load', async () => {
-          if (!disableCaching) {
-            // Only register SW when caching is re-enabled
-            try {
-              const reg = await navigator.serviceWorker.register('/service-worker.js');
-              console.log('Service worker registered successfully', reg.scope);
-            } catch (err) {
-              console.warn('Service worker registration failed:', err);
-            }
-          } else {
-            // In dev mode, you can optionally unregister and clear caches
-            try {
-              const regs = await navigator.serviceWorker.getRegistrations();
-              for (const reg of regs) { await reg.unregister(); }
-            } catch (e) { console.warn('SW unregister failed', e); }
-            try {
-              if (window.caches && caches.keys) {
-                const keys = await caches.keys();
-                await Promise.all(keys.map(k => caches.delete(k)));
-              }
-            } catch (e) { console.warn('Cache clear failed', e); }
-            console.log('Caching is disabled. SW not registered and caches cleared.');
-          }
 
-          // Keep install prompt listener if needed; won't affect caching
-          window.addEventListener('beforeinstallprompt', function(e) {
-            console.log('Install prompt event captured - browser should show install icon');
-            window.deferredPrompt = e;
-          });
-        });
+        const register = () => navigator.serviceWorker
+          .register('/service-worker.js', { scope: '/', updateViaCache: 'none' })
+          .then(reg => console.log('Service worker registered', reg.scope))
+          .catch(err => console.warn('Service worker registration failed:', err));
+
+        if (document.readyState === 'loading') {
+          window.addEventListener('DOMContentLoaded', register, { once: true });
+        } else {
+          register();
+        }
       })();
     </script>
 </body>

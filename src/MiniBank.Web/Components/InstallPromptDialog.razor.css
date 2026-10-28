@@ -17,6 +17,7 @@
 }
 
 .install-prompt-dialog {
+  position: relative;
   background: var(--md-sys-color-surface-container);
   border-radius: 24px 24px 0 0;
   width: 100%;
@@ -25,6 +26,118 @@
   overflow-y: auto;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.2);
   animation: dialogSlideUp 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.install-close {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 16px;
+  z-index: 1;
+}
+
+.install-close:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.install-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 16px 24px 0;
+}
+
+.install-tab {
+  flex: 1;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.install-tab.active {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.install-note {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--md-sys-color-on-surface-variant);
+  background: var(--md-sys-color-surface-container-high);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+}
+
+.install-status {
+  margin: 0 24px 4px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.install-status i {
+  margin-top: 3px;
+}
+
+.install-status.success {
+  background: rgba(34, 197, 94, 0.14);
+  color: #15803d;
+}
+
+.install-status.error {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+}
+
+.install-status.info {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0369a1;
+}
+
+.install-done {
+  margin: 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.install-done > i {
+  color: #16a34a;
+  font-size: 24px;
+}
+
+.install-done-title {
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+  margin-bottom: 4px;
+}
+
+.install-done-text {
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .install-header {

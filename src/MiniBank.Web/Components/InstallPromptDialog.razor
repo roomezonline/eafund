@@ -1,19 +1,198 @@
+@implements IDisposable
 @inject IJSRuntime JS
 
 @if (_showDialog)
 {
   <div class="install-prompt-overlay" @onclick="CloseDialog">
-    <div class="install-prompt-dialog" @onclick:stopPropagation="true">
-      <!-- Header -->
+    <div class="install-prompt-dialog" role="dialog" aria-modal="true" aria-labelledby="install-title" @onclick:stopPropagation="true">
+      <button type="button" class="install-close" aria-label="بستن" @onclick="CloseDialog">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
       <div class="install-header">
         <div class="install-icon">
           <i class="fa-solid fa-mobile-screen-button"></i>
         </div>
-        <h3 class="install-title">نصب اپلیکیشن</h3>
-        <p class="install-subtitle">برای تجربه بهتر، اپلیکیشن را روی دستگاه خود نصب کنید</p>
+        <h3 class="install-title" id="install-title">نصب اپلیکیشن</h3>
+        <p class="install-subtitle">صندوق امام علی (ع) را مثل یک برنامه روی دستگاه خود داشته باشید</p>
       </div>
 
-      <!-- Benefits -->
+      <div class="install-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="@(_tab == "install")" class="@TabClass("install")" @onclick="ShowInstallTab">
+          نصب برنامه
+        </button>
+        <button type="button" role="tab" aria-selected="@(_tab == "shortcut")" class="@TabClass("shortcut")" @onclick="ShowShortcutTab">
+          ساخت شورتکات
+        </button>
+      </div>
+
+      @if (_tab == "install")
+      {
+        @if (_isStandalone)
+        {
+          <div class="install-done">
+            <i class="fa-solid fa-circle-check"></i>
+            <div>
+              <div class="install-done-title">اپ نصب شده است</div>
+              <div class="install-done-text">در حال حاضر این صفحه در حالت اپلیکیشن اجرا می‌شود.</div>
+            </div>
+          </div>
+        }
+        else
+        {
+          @if (!_isHttps)
+          {
+            <div class="install-status error">
+              <i class="fa-solid fa-lock"></i>
+              <span>نصب اپلیکیشن فقط روی آدرس امن (HTTPS) ممکن است.</span>
+            </div>
+          }
+          else if (_isWebView)
+          {
+            <div class="install-status error">
+              <i class="fa-solid fa-circle-exclamation"></i>
+              <span>این صفحه داخل مرورگر یک اپ دیگر باز شده است؛ لینک را در Chrome یا Safari باز کنید.</span>
+            </div>
+          }
+
+          <div class="install-instructions">
+            @if (_isIOS)
+            {
+              <div class="install-note">
+                در آیفون و آیپد باید از مرورگر <strong>Safari</strong> استفاده کنید. با مراحل زیر اپ روی صفحه اصلی نصب می‌شود.
+              </div>
+              <div class="instruction-step">
+                <div class="step-number">1</div>
+                <div class="step-text">در نوار پایین Safari روی دکمه اشتراک‌گذاری <i class="fa-solid fa-share"></i> ضربه بزنید</div>
+              </div>
+              <div class="instruction-step">
+                <div class="step-number">2</div>
+                <div class="step-text">گزینه «Add to Home Screen» را انتخاب کنید</div>
+              </div>
+              <div class="instruction-step">
+                <div class="step-number">3</div>
+                <div class="step-text">روی «Add» ضربه بزنید</div>
+              </div>
+            }
+            else if (_isAndroid)
+            {
+              @if (_canInstall)
+              {
+                <div class="install-note">
+                  مرورگر آماده نصب است. روی دکمه «نصب اپلیکیشن» در پایین بزنید و پیام نصب را تأیید کنید.
+                </div>
+              }
+              else
+              {
+                <div class="install-note">
+                  اگر دکمه نصب را نمی‌بینید، از منوی مرورگر استفاده کنید:
+                </div>
+                <div class="instruction-step">
+                  <div class="step-number">1</div>
+                  <div class="step-text">روی منوی مرورگر <i class="fa-solid fa-ellipsis-vertical"></i> ضربه بزنید</div>
+                </div>
+                <div class="instruction-step">
+                  <div class="step-number">2</div>
+                  <div class="step-text">گزینه «Install app» یا «Add to Home screen» را انتخاب کنید</div>
+                </div>
+                <div class="instruction-step">
+                  <div class="step-number">3</div>
+                  <div class="step-text">روی «Install» یا «Add» ضربه بزنید</div>
+                </div>
+              }
+            }
+            else
+            {
+              @if (_canInstall)
+              {
+                <div class="install-note">
+                  مرورگر آماده نصب است. روی دکمه «نصب اپلیکیشن» در پایین بزنید و پیام نصب را تأیید کنید.
+                </div>
+              }
+              else
+              {
+                <div class="install-note">
+                  در کروم یا اج، از منوی مرورگر یا آیکون نصب در نوار آدرس استفاده کنید:
+                </div>
+                <div class="instruction-step">
+                  <div class="step-number">1</div>
+                  <div class="step-text">روی آیکون نصب <i class="fa-solid fa-download"></i> در نوار آدرس کلیک کنید</div>
+                </div>
+                <div class="instruction-step">
+                  <div class="step-number">2</div>
+                  <div class="step-text">یا از منوی <i class="fa-solid fa-ellipsis-vertical"></i> گزینه «Install app» را انتخاب کنید</div>
+                </div>
+                <div class="instruction-step">
+                  <div class="step-number">3</div>
+                  <div class="step-text">روی «Install» کلیک کنید</div>
+                </div>
+              }
+            }
+          </div>
+        }
+      }
+      else
+      {
+        <div class="install-instructions">
+          <div class="install-note">
+            شورتکات فقط یک میانبر روی صفحه اصلی است و در مرورگر باز می‌شود. برای تجربه تمام‌صفحه، تب «نصب برنامه» را انتخاب کنید.
+          </div>
+          @if (_isIOS)
+          {
+            <div class="instruction-step">
+              <div class="step-number">1</div>
+              <div class="step-text">در Safari روی دکمه اشتراک‌گذاری <i class="fa-solid fa-share"></i> ضربه بزنید</div>
+            </div>
+            <div class="instruction-step">
+              <div class="step-number">2</div>
+              <div class="step-text">گزینه «Add to Home Screen» را انتخاب کنید</div>
+            </div>
+            <div class="instruction-step">
+              <div class="step-number">3</div>
+              <div class="step-text">روی «Add» ضربه بزنید</div>
+            </div>
+          }
+          else if (_isAndroid)
+          {
+            <div class="instruction-step">
+              <div class="step-number">1</div>
+              <div class="step-text">روی منوی مرورگر <i class="fa-solid fa-ellipsis-vertical"></i> ضربه بزنید</div>
+            </div>
+            <div class="instruction-step">
+              <div class="step-number">2</div>
+              <div class="step-text">گزینه «Add to Home screen» را انتخاب کنید</div>
+            </div>
+            <div class="instruction-step">
+              <div class="step-number">3</div>
+              <div class="step-text">روی «Add» ضربه بزنید</div>
+            </div>
+          }
+          else
+          {
+            <div class="instruction-step">
+              <div class="step-number">1</div>
+              <div class="step-text">روی منوی مرورگر <i class="fa-solid fa-ellipsis-vertical"></i> کلیک کنید</div>
+            </div>
+            <div class="instruction-step">
+              <div class="step-number">2</div>
+              <div class="step-text">گزینه «Create shortcut» یا «Save and share ← Create shortcut» را انتخاب کنید</div>
+            </div>
+            <div class="instruction-step">
+              <div class="step-number">3</div>
+              <div class="step-text">روی «Create» کلیک کنید</div>
+            </div>
+          }
+        </div>
+      }
+
+      @if (!string.IsNullOrWhiteSpace(_statusMessage))
+      {
+        <div class="install-status @(_statusKind == "success" ? "success" : _statusKind == "error" ? "error" : "info")">
+          <i class="fa-solid @(_statusKind == "success" ? "fa-circle-check" : _statusKind == "error" ? "fa-circle-exclamation" : "fa-circle-info")"></i>
+          <span>@_statusMessage</span>
+        </div>
+      }
+
       <div class="install-benefits">
         <div class="benefit-item">
           <i class="fa-solid fa-bolt"></i>
@@ -29,48 +208,27 @@
         </div>
       </div>
 
-      <!-- Instructions -->
-      <div class="install-instructions">
-        @if (_isIOS)
-        {
-          <div class="instruction-step">
-            <div class="step-number">1</div>
-            <div class="step-text">روی دکمه اشتراک‌گذاری <i class="fa-solid fa-share"></i> ضربه بزنید</div>
-          </div>
-          <div class="instruction-step">
-            <div class="step-number">2</div>
-            <div class="step-text">گزینه "Add to Home Screen" را انتخاب کنید</div>
-          </div>
-          <div class="instruction-step">
-            <div class="step-number">3</div>
-            <div class="step-text">روی "Add" ضربه بزنید</div>
-          </div>
-        }
-        else
-        {
-          <div class="instruction-step">
-            <div class="step-number">1</div>
-            <div class="step-text">روی منوی مرورگر <i class="fa-solid fa-ellipsis-vertical"></i> ضربه بزنید</div>
-          </div>
-          <div class="instruction-step">
-            <div class="step-number">2</div>
-            <div class="step-text">گزینه "Add to Home screen" را انتخاب کنید</div>
-          </div>
-          <div class="instruction-step">
-            <div class="step-number">3</div>
-            <div class="step-text">روی "Add" ضربه بزنید</div>
-          </div>
-        }
-      </div>
-
-      <!-- Actions -->
       <div class="install-actions">
-        <button class="install-btn primary" @onclick="TryInstall">
-          <i class="fa-solid fa-download"></i>
-          نصب اپلیکیشن
-        </button>
-        <button class="install-btn secondary" @onclick="RemindLater">
-          بعداً یادآوری کن
+        @if (_tab == "install" && !_isStandalone && !_isIOS)
+        {
+          @if (_canInstall)
+          {
+            <button type="button" class="install-btn primary" onclick="appInstall.installFromDialog('mb-install-fallback')">
+              <i class="fa-solid fa-download"></i>
+              نصب اپلیکیشن
+            </button>
+            <button id="mb-install-fallback" type="button" style="display:none" @onclick="InstallUnavailableAsync"></button>
+          }
+          else
+          {
+            <button type="button" class="install-btn primary" @onclick="InstallUnavailableAsync">
+              <i class="fa-solid fa-rotate"></i>
+              بررسی دوباره امکان نصب
+            </button>
+          }
+        }
+        <button type="button" class="install-btn secondary" @onclick="CloseDialog">
+          بستن
         </button>
       </div>
     </div>
@@ -79,141 +237,151 @@
 
 @code {
   [Parameter] public EventCallback OnClose { get; set; }
-  
-  private bool _showDialog = false;
-  private bool _isIOS = false;
-  private bool _isMobile = false;
 
-  protected override async Task OnAfterRenderAsync(bool firstRender)
+  private bool _showDialog;
+  private bool _isIOS;
+  private bool _isAndroid;
+  private bool _isStandalone;
+  private bool _canInstall;
+  private bool _isWebView;
+  private bool _isHttps = true;
+  private string _tab = "install";
+  private string _statusMessage = string.Empty;
+  private string _statusKind = "info";
+  private DotNetObjectReference<InstallPromptDialog>? _selfRef;
+
+  private string TabClass(string tab)
+    => _tab == tab ? "install-tab active" : "install-tab";
+
+  protected override void OnInitialized()
   {
-    if (firstRender)
-    {
-      await CheckAndShowPrompt();
-    }
+    _selfRef = DotNetObjectReference.Create(this);
   }
 
-  private async Task CheckAndShowPrompt()
+  public async Task OpenManuallyAsync()
   {
+    await RefreshStateAsync();
+    _tab = "install";
+    _statusMessage = string.Empty;
+    _showDialog = true;
+    await InvokeAsync(StateHasChanged);
+
+    if (_selfRef is null) return;
     try
     {
-      // Check if mobile device
-      _isMobile = await JS.InvokeAsync<bool>("eval", "window.innerWidth <= 768 || /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)");
-      
-      if (!_isMobile) return;
-
-      // Check if iOS
-      _isIOS = await JS.InvokeAsync<bool>("eval", "/iPad|iPhone|iPod/.test(navigator.userAgent)");
-
-      // Check if already installed
-      var isInstalled = await JS.InvokeAsync<bool>("eval", 
-        "window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone || document.referrer.includes('android-app://')");
-      
-      if (isInstalled) return;
-
-      // Check if user clicked "remind later" - if so, don't show automatically
-      var remindLaterClicked = await JS.InvokeAsync<string>("localStorage.getItem", "pwa-install-remind-later");
-      if (!string.IsNullOrEmpty(remindLaterClicked) && remindLaterClicked == "true")
-      {
-        return;
-      }
-
-      // Show dialog after a short delay
-      await Task.Delay(2000);
-      _showDialog = true;
-      StateHasChanged();
+      await JS.InvokeVoidAsync("appInstall.setBridge", "dialog", _selfRef);
     }
     catch (Exception ex)
     {
-      Console.WriteLine($"Error checking install prompt: {ex.Message}");
+      Console.WriteLine($"Install bridge setup failed: {ex.Message}");
     }
   }
 
-  private async Task TryInstall()
+  private async Task RefreshStateAsync()
   {
     try
     {
-      // Try to trigger native install prompt
-      var hasPrompt = await JS.InvokeAsync<bool>("eval", "window.deferredPrompt != null");
-      if (hasPrompt)
-      {
-        await JS.InvokeVoidAsync("eval", @"
-          if (window.deferredPrompt) {
-            window.deferredPrompt.prompt();
-            window.deferredPrompt.userChoice.then((choiceResult) => {
-              window.deferredPrompt = null;
-            });
-          }
-        ");
-      }
+      _isStandalone = await JS.InvokeAsync<bool>("appInstall.isStandalone");
+      _canInstall = await JS.InvokeAsync<bool>("appInstall.canInstall");
+      _isIOS = await JS.InvokeAsync<bool>("appInstall.isIOS");
+      _isAndroid = await JS.InvokeAsync<bool>("appInstall.isAndroid");
+      _isWebView = await JS.InvokeAsync<bool>("appInstall.isWebView");
+      _isHttps = await JS.InvokeAsync<bool>("appInstall.isHttps");
     }
     catch (Exception ex)
     {
-      Console.WriteLine($"Error triggering install: {ex.Message}");
+      Console.WriteLine($"Error reading install state: {ex.Message}");
     }
-    
-    await CloseDialog();
   }
 
-  private async Task RemindLater()
+  private void ShowInstallTab()
   {
-    await JS.InvokeVoidAsync("localStorage.setItem", "pwa-install-remind-later", "true");
-    await CloseDialog();
+    _tab = "install";
+    _statusMessage = string.Empty;
   }
 
+  private void ShowShortcutTab()
+  {
+    _tab = "shortcut";
+    _statusMessage = string.Empty;
+  }
+
+  private async Task InstallUnavailableAsync()
+  {
+    await RefreshStateAsync();
+
+    if (_isStandalone)
+    {
+      SetStatus("این اپ از قبل روی دستگاه نصب شده است.", "success");
+    }
+    else if (!_isHttps)
+    {
+      SetStatus("نصب اپلیکیشن فقط روی آدرس امن (HTTPS) ممکن است.", "error");
+    }
+    else if (_isWebView)
+    {
+      SetStatus("لینک را در Chrome یا Safari باز کنید؛ مرورگر داخلی اپ‌ها اجازه نصب نمی‌دهد.", "error");
+    }
+    else if (_canInstall)
+    {
+      SetStatus("امکان نصب فعال شد. دکمه «نصب اپلیکیشن» را بزنید.", "success");
+    }
+    else
+    {
+      SetStatus("مرورگر در این لحظه نصب خودکار نداد؛ از راهنمای بالا یا منوی مرورگر استفاده کنید.", "info");
+    }
+
+    await InvokeAsync(StateHasChanged);
+  }
+
+  [JSInvokable]
+  public async Task OnInstallOutcome(string outcome)
+  {
+    switch (outcome)
+    {
+      case "accepted":
+        _canInstall = false;
+        _isStandalone = true;
+        SetStatus("اپ با موفقیت نصب شد.", "success");
+        break;
+      case "dismissed":
+        SetStatus("نصب لغو شد. هر زمان خواستید دوباره تلاش کنید.", "info");
+        break;
+      default:
+        SetStatus("نصب انجام نشد؛ از راهنمای بالا استفاده کنید.", "error");
+        break;
+    }
+
+    await InvokeAsync(StateHasChanged);
+  }
+
+  [JSInvokable]
+  public async Task OnBeforeInstallPrompt()
+  {
+    _canInstall = true;
+    await InvokeAsync(StateHasChanged);
+  }
+
+  [JSInvokable]
+  public async Task OnAppInstalled()
+  {
+    _canInstall = false;
+    _isStandalone = true;
+    await InvokeAsync(StateHasChanged);
+  }
+
+  private void SetStatus(string message, string kind)
+  {
+    _statusMessage = message;
+    _statusKind = kind;
+  }
 
   private async Task CloseDialog()
   {
     _showDialog = false;
-    StateHasChanged();
+    await InvokeAsync(StateHasChanged);
     await OnClose.InvokeAsync();
   }
 
-  public async Task ShowDialog()
-  {
-    await CheckAndShowPrompt();
-  }
-
-  public async Task ForceShowOnDashboard()
-  {
-    try
-    {
-      // Check if mobile device
-      _isMobile = await JS.InvokeAsync<bool>("eval", "window.innerWidth <= 768 || /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)");
-      
-      if (!_isMobile) return;
-
-      // Check if iOS
-      _isIOS = await JS.InvokeAsync<bool>("eval", "/iPad|iPhone|iPod/.test(navigator.userAgent)");
-
-      // Check if already installed
-      var isInstalled = await JS.InvokeAsync<bool>("eval", 
-        "window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone || document.referrer.includes('android-app://')");
-      
-      if (isInstalled) return;
-
-      // Reset the remind later flag when user enters dashboard
-      await JS.InvokeVoidAsync("localStorage.removeItem", "pwa-install-remind-later");
-
-      // Force show on dashboard
-      await Task.Delay(1000);
-      _showDialog = true;
-      StateHasChanged();
-    }
-    catch (Exception ex)
-    {
-      Console.WriteLine($"Error forcing install prompt: {ex.Message}");
-    }
-  }
-
-  public async Task ResetRemindLater()
-  {
-    try
-    {
-      await JS.InvokeVoidAsync("localStorage.removeItem", "pwa-install-remind-later");
-    }
-    catch (Exception ex)
-    {
-      Console.WriteLine($"Error resetting remind later: {ex.Message}");
-    }
-  }
+  public void Dispose() => _selfRef?.Dispose();
 }

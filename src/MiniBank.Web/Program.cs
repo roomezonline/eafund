@@ -218,6 +218,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddHostedService<NotificationDispatcherHostedService>();
 builder.Services.AddHostedService<AutomaticLoanReminderHostedService>();
 builder.Services.AddScoped<LoadingService>();
+builder.Services.AddScoped<InstallPromptService>();
 builder.Services.AddScoped<DatabaseMigrationService>();
 builder.Services.AddScoped<MiniBank.Web.Infrastructure.ConstraintFixService>();
 builder.Services.AddScoped<MiniBank.Web.Components.DesignSystem.DsToastService>();
@@ -446,11 +447,16 @@ else
     // Use HTTP only unless you explicitly run with https
     // app.UseHttpsRedirection();
 }
+// Ensure the PWA manifest is served with the type browsers expect for installability.
+var staticContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+staticContentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+
 // Static files with no-cache in Development to avoid stale assets during rapid changes
 if (app.Environment.IsDevelopment())
 {
     app.UseStaticFiles(new StaticFileOptions
     {
+        ContentTypeProvider = staticContentTypes,
         OnPrepareResponse = ctx =>
         {
             ctx.Context.Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
@@ -469,7 +475,7 @@ if (app.Environment.IsDevelopment())
 }
 else
 {
-    app.UseStaticFiles();
+    app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticContentTypes });
     // Prevent caching of HTML in Production to avoid stale app shell after deploys.
     // The header must be registered in OnStarting (before the response starts); setting it after
     // next() throws "Headers are read-only, response has already started" once the body is streamed.

@@ -1,6 +1,6 @@
 // MiniBank PWA Service Worker (improved caching to avoid stale CSS/JS)
 // Bump CACHE_NAME on each release to force clients to fetch fresh assets
-const CACHE_NAME = 'minibank-static-v4';
+const CACHE_NAME = 'minibank-static-v6';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_URLS = [
   '/',
@@ -10,14 +10,25 @@ const PRECACHE_URLS = [
   '/js/theme.js',
   '/js/drag-scroll.js',
   '/js/normalize-digits.js',
-  '/icons/icon-192.svg',
-  '/icons/icon-512.svg'
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).then(() => self.skipWaiting())
-  );
+  // Precache best-effort: a single missing asset must not fail the install,
+  // otherwise the registration is discarded and the app stops being installable.
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(PRECACHE_URLS.map(async (url) => {
+      try {
+        await cache.add(new Request(url, { cache: 'reload' }));
+      } catch (err) {
+        console.warn('[SW] Precache failed:', url, err);
+      }
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
