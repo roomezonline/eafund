@@ -1,0 +1,299 @@
+2026-11-05 12:39:12.988 +03:30 [INF]  - 🔨 Building application... {"Application":"MiniBank"}
+2026-11-05 12:39:13.020 +03:30 [INF]  - ✅ Application built successfully {"Application":"MiniBank"}
+2026-11-05 12:39:13.021 +03:30 [INF]  - 🚀 MiniBank Application Starting... {"Application":"MiniBank"}
+2026-11-05 12:39:13.022 +03:30 [INF]  - 📊 Environment: Development {"Application":"MiniBank"}
+2026-11-05 12:39:13.022 +03:30 [INF]  - 🔧 Configuration: RunMigrationsOnStartup = false {"Application":"MiniBank"}
+2026-11-05 12:39:13.023 +03:30 [INF]  - ⏭️ Skipping database migrations on startup (Database:RunMigrationsOnStartup = false) {"Application":"MiniBank"}
+2026-11-05 12:39:13.275 +03:30 [INF] MiniBank.Web.Services.DbBackupHostedService - Database Backup Service started {"Application":"MiniBank"}
+2026-11-05 12:39:13.325 +03:30 [INF]  - 🎉 MiniBank Application started successfully! {"Application":"MiniBank"}
+2026-11-05 12:39:13.325 +03:30 [INF]  - 🌐 Application is ready to serve requests {"Application":"MiniBank"}
+2026-11-05 12:39:13.331 +03:30 [INF] MiniBank.Web.Services.DbBackupHostedService - Next backup scheduled for 1405-08-14 23:45 {"Application":"MiniBank"}
+2026-11-05 12:39:13.786 +03:30 [INF] MiniBank.Web.Services.WarmupService - Warmup: Loading accounts once to prime DB connection and JIT... {"Application":"MiniBank"}
+2026-11-05 12:39:13.797 +03:30 [INF] MiniBank.Web.Services.WarmupService - Warmup: Accounts primed. {"Application":"MiniBank"}
+2026-11-05 12:39:28.285 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:10f10a4b-2683-4b8f-aae1-54d50ecb178b
+Error Number:208,State:1,Class:16
+2026-11-05 12:39:43.302 +03:30 [WRN] MiniBank.Web.Services.Notifications.AutomaticLoanReminderHostedService - Automatic loan reminder loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationAutoSettings'.
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<ExecuteDbDataReaderAsync>b__195_0(Task`1 result)
+   at System.Threading.Tasks.ContinuationResultTaskFromResultTask`2.InnerInvoke()
+   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)
+--- End of stack trace from previous location ---
+   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)
+   at System.Threading.Tasks.Task.ExecuteWithThreadLocal(Task& currentTaskSlot, Thread threadPoolThread)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.QueryRowAsync[T](IDbConnection cnn, Row row, Type effectiveType, CommandDefinition command) in /_/Dapper/SqlMapper.Async.cs:line 489
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.GetAutoSettingsAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 83
+   at MiniBank.Web.Services.Notifications.AutomaticLoanReminderHostedService.RunOnceAsync(CancellationToken ct) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\AutomaticLoanReminderHostedService.cs:line 43
+   at MiniBank.Web.Services.Notifications.AutomaticLoanReminderHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\AutomaticLoanReminderHostedService.cs:line 28
+ClientConnectionId:10f10a4b-2683-4b8f-aae1-54d50ecb178b
+Error Number:208,State:1,Class:16
+2026-11-05 12:39:58.325 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:10f10a4b-2683-4b8f-aae1-54d50ecb178b
+Error Number:208,State:1,Class:16
+2026-11-05 12:40:28.331 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:b1b7d2a3-54c0-4c02-b64f-8b40895b4f00
+Error Number:208,State:1,Class:16
+2026-11-05 12:40:58.342 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:b1b7d2a3-54c0-4c02-b64f-8b40895b4f00
+Error Number:208,State:1,Class:16
+2026-11-05 12:41:28.346 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:f0b5f386-b2b7-4d82-8049-5d321dd2ce5e
+Error Number:208,State:1,Class:16
+2026-11-05 12:41:58.359 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:f0b5f386-b2b7-4d82-8049-5d321dd2ce5e
+Error Number:208,State:1,Class:16
+2026-11-05 12:42:28.381 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:f0b5f386-b2b7-4d82-8049-5d321dd2ce5e
+Error Number:208,State:1,Class:16
+2026-11-05 12:42:58.389 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:f0b5f386-b2b7-4d82-8049-5d321dd2ce5e
+Error Number:208,State:1,Class:16
+2026-11-05 12:43:28.391 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:f0b5f386-b2b7-4d82-8049-5d321dd2ce5e
+Error Number:208,State:1,Class:16
+2026-11-05 12:43:58.394 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:f0b5f386-b2b7-4d82-8049-5d321dd2ce5e
+Error Number:208,State:1,Class:16
+2026-11-05 12:44:28.412 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+Microsoft.Data.SqlClient.SqlException (0x80131904): Invalid object name 'dbo.NotificationQueue'.
+   at Microsoft.Data.SqlClient.SqlConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.SqlInternalConnection.OnError(SqlException exception, Boolean breakConnection, Action`1 wrapCloseInAction)
+   at Microsoft.Data.SqlClient.TdsParser.ThrowExceptionAndWarning(TdsParserStateObject stateObj, SqlCommand command, Boolean callerHasConnectionLock, Boolean asyncClose)
+   at Microsoft.Data.SqlClient.TdsParser.TryRun(RunBehavior runBehavior, SqlCommand cmdHandler, SqlDataReader dataStream, BulkCopySimpleResultSet bulkCopyHandler, TdsParserStateObject stateObj, Boolean& dataReady)
+   at Microsoft.Data.SqlClient.SqlCommand.InternalEndExecuteNonQuery(IAsyncResult asyncResult, Boolean isInternal, String endMethod)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryInternal(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.EndExecuteNonQueryAsync(IAsyncResult asyncResult)
+   at Microsoft.Data.SqlClient.SqlCommand.<>c.<InternalExecuteNonQueryAsync>b__193_1(IAsyncResult asyncResult)
+   at System.Threading.Tasks.TaskFactory`1.FromAsyncCoreLogic(IAsyncResult iar, Func`2 endFunction, Action`1 endAction, Task`1 promise, Boolean requiresSynchronization)
+--- End of stack trace from previous location ---
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 662
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 203
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+ClientConnectionId:b7278733-4083-442b-b7b0-e742e9a27410
+Error Number:208,State:1,Class:16
+2026-11-05 12:54:48.904 +03:30 [INF]  - 🔨 Building application... {"Application":"MiniBank"}
+2026-11-05 12:54:48.932 +03:30 [INF]  - ✅ Application built successfully {"Application":"MiniBank"}
+2026-11-05 12:54:48.933 +03:30 [INF]  - 🚀 MiniBank Application Starting... {"Application":"MiniBank"}
+2026-11-05 12:54:48.934 +03:30 [INF]  - 📊 Environment: Production {"Application":"MiniBank"}
+2026-11-05 12:54:48.935 +03:30 [INF]  - 🔧 Configuration: RunMigrationsOnStartup = false {"Application":"MiniBank"}
+2026-11-05 12:54:48.935 +03:30 [INF]  - ⏭️ Skipping database migrations on startup (Database:RunMigrationsOnStartup = false) {"Application":"MiniBank"}
+2026-11-05 12:54:49.034 +03:30 [INF] MiniBank.Web.Services.DbBackupHostedService - Database Backup Service started {"Application":"MiniBank"}
+2026-11-05 12:54:49.035 +03:30 [ERR] MiniBank.Web.Services.DbBackupHostedService - Error in DbBackupHostedService {"Application":"MiniBank"}
+System.InvalidOperationException: The ConnectionString property has not been initialized.
+   at Microsoft.Data.SqlClient.SqlConnection.PermissionDemand()
+   at Microsoft.Data.SqlClient.SqlConnectionFactory.PermissionDemand(DbConnection outerConnection)
+   at Microsoft.Data.ProviderBase.DbConnectionInternal.TryOpenConnectionInternal(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.ProviderBase.DbConnectionClosed.TryOpenConnection(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.SqlClient.SqlConnection.TryOpen(TaskCompletionSource`1 retry, SqlConnectionOverrides overrides)
+   at Microsoft.Data.SqlClient.SqlConnection.InternalOpenAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at MiniBank.Web.Infrastructure.Repositories.DbBackupRepository.EnsureOpenAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\DbBackupRepository.cs:line 25
+   at MiniBank.Web.Infrastructure.Repositories.DbBackupRepository.TryAcquireSchedulerLockAsync(Int32 timeoutMs) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\DbBackupRepository.cs:line 206
+   at MiniBank.Web.Services.DbBackupHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\DbBackupHostedService.cs:line 28
+2026-11-05 12:54:49.084 +03:30 [WRN] Microsoft.AspNetCore.StaticFiles.StaticFileMiddleware - The WebRootPath was not found: D:\DotNet\Web\Emam_Ali_Sandogh_New\wwwroot. Static files may be unavailable. {"EventId":{"Id":16,"Name":"WebRootPathNotFound"},"Application":"MiniBank"}
+2026-11-05 12:54:49.090 +03:30 [INF]  - 🎉 MiniBank Application started successfully! {"Application":"MiniBank"}
+2026-11-05 12:54:49.090 +03:30 [INF]  - 🌐 Application is ready to serve requests {"Application":"MiniBank"}
+2026-11-05 12:54:49.549 +03:30 [INF] MiniBank.Web.Services.WarmupService - Warmup: Loading accounts once to prime DB connection and JIT... {"Application":"MiniBank"}
+2026-11-05 12:54:49.550 +03:30 [WRN] MiniBank.Web.Services.WarmupService - Warmup failed (non-fatal) {"Application":"MiniBank"}
+System.InvalidOperationException: The ConnectionString property has not been initialized.
+   at Microsoft.Data.SqlClient.SqlConnection.PermissionDemand()
+   at Microsoft.Data.SqlClient.SqlConnectionFactory.PermissionDemand(DbConnection outerConnection)
+   at Microsoft.Data.ProviderBase.DbConnectionInternal.TryOpenConnectionInternal(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.ProviderBase.DbConnectionClosed.TryOpenConnection(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.SqlClient.SqlConnection.TryOpen(TaskCompletionSource`1 retry, SqlConnectionOverrides overrides)
+   at Microsoft.Data.SqlClient.SqlConnection.InternalOpenAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at MiniBank.Web.Infrastructure.Repositories.AccountsRepository.EnsureOpenAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\AccountsRepository.cs:line 493
+   at MiniBank.Web.Infrastructure.Repositories.AccountsRepository.GetAllAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\AccountsRepository.cs:line 23
+   at MiniBank.Web.Services.WarmupService.<>c__DisplayClass3_0.<<StartAsync>b__0>d.MoveNext() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\WarmupService.cs:line 33
+2026-11-05 12:55:04.041 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+System.InvalidOperationException: The ConnectionString property has not been initialized.
+   at Microsoft.Data.SqlClient.SqlConnection.PermissionDemand()
+   at Microsoft.Data.SqlClient.SqlConnectionFactory.PermissionDemand(DbConnection outerConnection)
+   at Microsoft.Data.ProviderBase.DbConnectionInternal.TryOpenConnectionInternal(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.ProviderBase.DbConnectionClosed.TryOpenConnection(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.SqlClient.SqlConnection.TryOpen(TaskCompletionSource`1 retry, SqlConnectionOverrides overrides)
+   at Microsoft.Data.SqlClient.SqlConnection.InternalOpenAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.EnsureOpenAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 25
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 195
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+2026-11-05 12:55:17.032 +03:30 [WRN] Microsoft.AspNetCore.HttpsPolicy.HttpsRedirectionMiddleware - Failed to determine the https port for redirect. {"EventId":{"Id":3,"Name":"FailedToDeterminePort"},"RequestId":"0HNPR3QQ5400U:00000001","RequestPath":"/login","ConnectionId":"0HNPR3QQ5400U","Application":"MiniBank"}
+2026-11-05 12:55:19.039 +03:30 [WRN] MiniBank.Web.Services.Notifications.AutomaticLoanReminderHostedService - Automatic loan reminder loop failed {"Application":"MiniBank"}
+System.InvalidOperationException: The ConnectionString property has not been initialized.
+   at Microsoft.Data.SqlClient.SqlConnection.PermissionDemand()
+   at Microsoft.Data.SqlClient.SqlConnectionFactory.PermissionDemand(DbConnection outerConnection)
+   at Microsoft.Data.ProviderBase.DbConnectionInternal.TryOpenConnectionInternal(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.ProviderBase.DbConnectionClosed.TryOpenConnection(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.SqlClient.SqlConnection.TryOpen(TaskCompletionSource`1 retry, SqlConnectionOverrides overrides)
+   at Microsoft.Data.SqlClient.SqlConnection.InternalOpenAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.EnsureOpenAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 25
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.GetAutoSettingsAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 77
+   at MiniBank.Web.Services.Notifications.AutomaticLoanReminderHostedService.RunOnceAsync(CancellationToken ct) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\AutomaticLoanReminderHostedService.cs:line 43
+   at MiniBank.Web.Services.Notifications.AutomaticLoanReminderHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\AutomaticLoanReminderHostedService.cs:line 28
+2026-11-05 12:55:34.042 +03:30 [WRN] MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService - Notification dispatcher loop failed {"Application":"MiniBank"}
+System.InvalidOperationException: The ConnectionString property has not been initialized.
+   at Microsoft.Data.SqlClient.SqlConnection.PermissionDemand()
+   at Microsoft.Data.SqlClient.SqlConnectionFactory.PermissionDemand(DbConnection outerConnection)
+   at Microsoft.Data.ProviderBase.DbConnectionInternal.TryOpenConnectionInternal(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.ProviderBase.DbConnectionClosed.TryOpenConnection(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.SqlClient.SqlConnection.TryOpen(TaskCompletionSource`1 retry, SqlConnectionOverrides overrides)
+   at Microsoft.Data.SqlClient.SqlConnection.InternalOpenAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.EnsureOpenAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 25
+   at MiniBank.Web.Infrastructure.Repositories.NotificationRepository.ResetStaleAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\NotificationRepository.cs:line 195
+   at MiniBank.Web.Services.Notifications.NotificationDispatcherHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\Notifications\NotificationDispatcherHostedService.cs:line 32
+2026-11-05 12:55:49.051 +03:30 [ERR] MiniBank.Web.Services.DbBackupHostedService - Error in DbBackupHostedService {"Application":"MiniBank"}
+System.InvalidOperationException: The ConnectionString property has not been initialized.
+   at Microsoft.Data.SqlClient.SqlConnection.PermissionDemand()
+   at Microsoft.Data.SqlClient.SqlConnectionFactory.PermissionDemand(DbConnection outerConnection)
+   at Microsoft.Data.ProviderBase.DbConnectionInternal.TryOpenConnectionInternal(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.ProviderBase.DbConnectionClosed.TryOpenConnection(DbConnection outerConnection, DbConnectionFactory connectionFactory, TaskCompletionSource`1 retry, DbConnectionOptions userOptions)
+   at Microsoft.Data.SqlClient.SqlConnection.TryOpen(TaskCompletionSource`1 retry, SqlConnectionOverrides overrides)
+   at Microsoft.Data.SqlClient.SqlConnection.InternalOpenAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at MiniBank.Web.Infrastructure.Repositories.DbBackupRepository.EnsureOpenAsync() in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\DbBackupRepository.cs:line 25
+   at MiniBank.Web.Infrastructure.Repositories.DbBackupRepository.TryAcquireSchedulerLockAsync(Int32 timeoutMs) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Infrastructure\Repositories\DbBackupRepository.cs:line 206
+   at MiniBank.Web.Services.DbBackupHostedService.ExecuteAsync(CancellationToken stoppingToken) in D:\DotNet\Web\Emam_Ali_Sandogh_New\src\MiniBank.Web\Services\DbBackupHostedService.cs:line 28
