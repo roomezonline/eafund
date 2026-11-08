@@ -1,31 +1,47 @@
 @implements IDisposable
 @inject IJSRuntime JS
-@inject InstallPromptService InstallPrompt
 
 @if (_visible)
 {
-  <div class="install-banner" role="region" aria-label="نصب اپلیکیشن">
-    <div class="install-banner-icon">
-      <i class="fa-solid fa-mobile-screen-button"></i>
+  <div class="install-banner" id="mb-install-card" role="region" aria-label="نصب اپلیکیشن">
+    <div class="install-banner-main">
+      <div class="install-banner-icon">
+        <i class="fa-solid fa-mobile-screen-button"></i>
+      </div>
+      <div class="install-banner-body">
+        <div class="install-banner-title">اپلیکیشن صندوق را نصب کنید</div>
+        <div class="install-banner-desc">پنجره مستقل، دسترسی سریع‌تر و کارکرد آفلاین</div>
+      </div>
+      <div class="install-banner-actions">
+        <button type="button" class="install-banner-later" @onclick="SnoozeAsync">بعداً</button>
+        <button type="button" class="install-banner-btn" aria-expanded="false"
+                onclick="window.appInstall ? appInstall.installNow('mb-install-card') : document.getElementById('mb-install-retry').click()">
+          <i class="fa-solid fa-download"></i>
+          نصب
+        </button>
+      </div>
     </div>
-    <div class="install-banner-body">
-      <div class="install-banner-title">اپلیکیشن صندوق را نصب کنید</div>
-      <div class="install-banner-desc">دسترسی سریع‌تر، تمام‌صفحه و کارکرد آفلاین</div>
-    </div>
-    <div class="install-banner-actions">
-      <button type="button" class="install-banner-later" @onclick="SnoozeAsync">بعداً</button>
-      <button type="button" class="install-banner-btn"
-              onclick="window.appInstall ? appInstall.installOrGuide('mb-install-guide') : document.getElementById('mb-install-guide').click()">
-        <i class="fa-solid fa-download"></i>
-        نصب
+
+    <div class="install-guide" id="mb-install-guide" aria-live="polite">
+      <div class="install-guide-head">
+        <span class="install-guide-title">راهنمای نصب</span>
+        <button type="button" class="install-guide-close" aria-label="بستن راهنما"
+                onclick="appInstall.closeGuide('mb-install-card')">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="install-guide-status" id="mb-install-status"></div>
+      <ol class="install-guide-steps" id="mb-install-steps"></ol>
+      <button type="button" class="install-guide-retry" id="mb-install-retry" hidden onclick="location.reload()">
+        <i class="fa-solid fa-rotate"></i>
+        بازخوانی صفحه و بررسی دوباره
       </button>
-      <button id="mb-install-guide" type="button" style="display:none" @onclick="OpenGuideAsync">نصب</button>
     </div>
   </div>
 }
 
 @code {
-  // The banner stays hidden for a week after "بعداً" and forever inside the installed app.
+  // Hidden for a week after "بعداً" and forever inside the installed app.
   private const string SnoozeKey = "pwa-install-banner-until";
   private static readonly TimeSpan SnoozeFor = TimeSpan.FromDays(7);
 
@@ -39,7 +55,7 @@
     try
     {
       _selfRef ??= DotNetObjectReference.Create(this);
-      await JS.InvokeVoidAsync("appInstall.setBridge", "banner", _selfRef);
+      await JS.InvokeVoidAsync("appInstall.setBridge", _selfRef);
 
       if (await JS.InvokeAsync<bool>("appInstall.isStandalone"))
       {
@@ -62,8 +78,6 @@
       Console.WriteLine($"Install banner check failed: {ex.Message}");
     }
   }
-
-  private Task OpenGuideAsync() => InstallPrompt.RequestShowAsync();
 
   [JSInvokable]
   public async Task OnInstallOutcome(string outcome)

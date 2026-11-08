@@ -1,14 +1,22 @@
 .install-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   margin: 0 0 12px;
-  padding: 12px 14px;
   border-radius: 16px;
   border: 1px solid rgba(14, 165, 233, 0.22);
   background: linear-gradient(135deg, rgba(14, 165, 233, 0.10), rgba(124, 58, 237, 0.08) 60%, rgba(255, 255, 255, 0.94));
   box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
   direction: rtl;
+  overflow: hidden;
+}
+
+.install-banner.is-installed {
+  display: none !important;
+}
+
+.install-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
 }
 
 .install-banner-icon {
@@ -87,8 +95,120 @@
   filter: brightness(1.05);
 }
 
+/* Inline guide: no modal, expands inside the banner */
+.install-guide {
+  display: none;
+  padding: 0 14px 13px;
+  border-top: 1px dashed rgba(15, 23, 42, 0.10);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.install-banner.is-guide-open .install-guide {
+  display: block;
+  animation: install-guide-in 0.18s ease-out;
+}
+
+@keyframes install-guide-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.install-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.install-guide-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.install-guide-close {
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.install-guide-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.install-guide-status {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.8;
+  color: #475569;
+}
+
+.install-guide-status.bad {
+  color: #b91c1c;
+}
+
+.install-guide-status.ok {
+  color: #047857;
+}
+
+.install-guide-status.info {
+  color: #475569;
+}
+
+.install-guide-steps {
+  margin: 8px 0 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.install-guide-steps:empty {
+  display: none;
+}
+
+.install-guide-steps li {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.8;
+  color: #334155;
+}
+
+.install-guide-steps li::marker {
+  color: #0ea5e9;
+  font-weight: 800;
+}
+
+.install-guide-retry {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(14, 165, 233, 0.30);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0369a1;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 7px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.install-guide-retry:hover {
+  background: #ffffff;
+}
+
 @media (max-width: 520px) {
-  .install-banner {
+  .install-banner-main {
     padding: 10px 12px;
     gap: 10px;
   }
@@ -99,5 +219,9 @@
 
   .install-banner-btn {
     padding: 8px 11px;
+  }
+
+  .install-guide {
+    padding: 0 12px 12px;
   }
 }

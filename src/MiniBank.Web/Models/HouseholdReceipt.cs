@@ -15,5 +15,6 @@ namespace MiniBank.Web.Models
         public byte Status { get; set; } // 0:pending
         public string? Notes { get; set; }
         public string? ExternalRef { get; set; }
+        public int? PostingTemplateId { get; set; }
     }
 }

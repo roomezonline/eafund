@@ -55,7 +55,7 @@ public class AccountingPostingService
 
             // Load template lines
             var lines = (await _db.QueryAsync<dynamic>(@"
-                SELECT [LineNo], AccountId, OperationalAccountId, Side, AmountSource, AllowMemberDimension, FixedAmount
+                SELECT [LineNo], AccountId, SubsidiaryAccountId, OperationalAccountId, Side, AmountSource, AllowMemberDimension, FixedAmount, Description
                 FROM dbo.PostingTemplateLines WHERE PostingTemplateId = @tpl ORDER BY [LineNo] ASC", new { tpl = (int)tx.PostingTemplateId })).ToList();
 
             if (lines.Count == 0)
@@ -72,8 +72,8 @@ public class AccountingPostingService
                 return source switch
                 {
                     1 => (decimal)tx.AmountTotal,
-                    2 => (decimal?)tx.AmountPrincipal ?? 0m,
-                    3 => (decimal?)tx.AmountInterest ?? 0m,
+                    2 or 9 => (decimal?)tx.AmountPrincipal ?? 0m,
+                    3 or 10 => (decimal?)tx.AmountInterest ?? 0m,
                     4 => (decimal?)tx.AmountFee ?? 0m,
                     5 => (decimal?)tx.AmountTax ?? 0m,
                     6 => (decimal?)tx.AmountPenalty ?? 0m,
@@ -147,7 +147,7 @@ public class AccountingPostingService
             // Build journal lines in memory first
             await _safeTransaction.LogProcessStepAsync(processId, "BuildJournalLines", "Started", "محاسبه خطوط سند حسابداری");
 
-            var journalLines = new List<(int LineNo, long AccountId, long? MemberId, decimal Debit, decimal Credit)>();
+            var journalLines = new List<(int LineNo, long AccountId, long? ParentAccountId, long? MemberId, decimal Debit, decimal Credit, string? Description)>();
             int lineNo = 1;
 
             foreach (var l in lines)
@@ -211,6 +211,13 @@ public class AccountingPostingService
                     await _safeTransaction.LogProcessStepAsync(processId, "MemberSubsidiaryReplacement", "Completed",
                         $"حساب الگو {l.AccountId} برای عضو {memberId} با حساب تفضیلی عضو {memberSubsidiaryAccountId} جایگزین شد");
                 }
+                else if (l.SubsidiaryAccountId != null)
+                {
+                    // تفصیلی انتخاب‌شده در الگو (زیرمجموعه همان معین) مستقیماً ثبت می‌شود
+                    accountToPost = (long)l.SubsidiaryAccountId;
+                    await _safeTransaction.LogProcessStepAsync(processId, "TemplateSubsidiary", "Completed",
+                        $"خط {lineNo}: حساب تفصیلی الگو {l.SubsidiaryAccountId} استفاده شد");
+                }
                 else if (l.OperationalAccountId != null && opToGl.ContainsKey((long)l.OperationalAccountId))
                 {
                     accountToPost = opToGl[(long)l.OperationalAccountId];
@@ -222,7 +229,12 @@ public class AccountingPostingService
 
                 await _safeTransaction.LogProcessStepAsync(processId, "LineDetailsCalculation", "Completed", $"خط {lineNo}: کد حساب={accountToPost} (عملیاتی={(l.OperationalAccountId != null)}), بدهکار={debit}, بستانکار={credit}, کد عضو={memberId}");
 
-                journalLines.Add((lineNo, accountToPost, memberId, debit, credit));
+                // وقتی حساب جایگزین می‌شود (تفضیلی بانک/عضو)، معین الگو به‌عنوان والد ثبت می‌شود
+                // تا گردش در سطح معین (مثل 1101/2201/1301) در گزارش‌ها و ترازنامه دیده شود
+                long? parentAccountToPost = accountToPost != (long)l.AccountId ? (long)l.AccountId : null;
+
+                var description = ((string?)l.Description)?.Trim();
+                journalLines.Add((lineNo, accountToPost, parentAccountToPost, memberId, debit, credit, string.IsNullOrWhiteSpace(description) ? null : description));
 
                 lineNo++;
             }
@@ -257,9 +269,9 @@ public class AccountingPostingService
                 foreach (var jl in journalLines)
                 {
                     await _db.ExecuteAsync(@"
-                        INSERT INTO dbo.JournalLines (JournalId, [LineNo], AccountId, MemberId, Debit, Credit)
-                        VALUES (@journalId, @LineNo, @AccountId, @MemberId, @Debit, @Credit)",
-                        new { journalId, jl.LineNo, jl.AccountId, jl.MemberId, jl.Debit, jl.Credit });
+                        INSERT INTO dbo.JournalLines (JournalId, [LineNo], AccountId, ParentAccountId, MemberId, Debit, Credit, Description)
+                        VALUES (@journalId, @LineNo, @AccountId, @ParentAccountId, @MemberId, @Debit, @Credit, @Description)",
+                        new { journalId, jl.LineNo, jl.AccountId, jl.ParentAccountId, jl.MemberId, jl.Debit, jl.Credit, jl.Description });
                 }
                 await _safeTransaction.LogProcessStepAsync(processId, "InsertJournalLines", "Completed", $"{journalLines.Count} خط سند با موفقیت درج شد");
                 await _safeTransaction.LogProcessStepAsync(processId, "PostingCompleted", "Completed", "ثبت حسابداری با موفقیت تکمیل شد");
@@ -299,16 +311,16 @@ public class AccountingPostingService
     {
         var tpl = await _db.QueryFirstOrDefaultAsync<int?>("SELECT PostingTemplateId FROM dbo.TransactionTypes WHERE TypeId=@typeId", new { typeId });
         if (tpl == null) return Array.Empty<JournalLinePreview>();
-        var lines = (await _db.QueryAsync<(int LineNo, long AccountId, long? OperationalAccountId, byte Side, byte AmountSource, bool AllowMemberDim, decimal? FixedAmount)>(
-            @"SELECT [LineNo], AccountId, OperationalAccountId, Side, AmountSource, AllowMemberDimension, FixedAmount FROM dbo.PostingTemplateLines WHERE PostingTemplateId=@tpl ORDER BY [LineNo]",
+        var lines = (await _db.QueryAsync<(int LineNo, long AccountId, long? SubsidiaryAccountId, long? OperationalAccountId, byte Side, byte AmountSource, bool AllowMemberDim, decimal? FixedAmount)>(
+            @"SELECT [LineNo], AccountId, SubsidiaryAccountId, OperationalAccountId, Side, AmountSource, AllowMemberDimension, FixedAmount FROM dbo.PostingTemplateLines WHERE PostingTemplateId=@tpl ORDER BY [LineNo]",
             new { tpl = tpl.Value })).ToList();
         if (lines.Count == 0) return Array.Empty<JournalLinePreview>();
 
         decimal GetAmount(byte src, decimal? fixedAmount = null) => src switch
         {
             1 => amountTotal,
-            2 => amountPrincipal ?? 0m,
-            3 => amountInterest ?? 0m,
+            2 or 9 => amountPrincipal ?? 0m,
+            3 or 10 => amountInterest ?? 0m,
             4 => amountFee ?? 0m,
             5 => amountTax ?? 0m,
             6 => 0m, // AmountPenalty - not available in preview
@@ -317,9 +329,9 @@ public class AccountingPostingService
             _ => 0m
         };
 
-        // We'll show a single line per template line, using OperationalAccountId if present
+        // We'll show a single line per template line, preferring the template subsidiary account
         var allAccountIds = lines
-            .Select(l => l.OperationalAccountId ?? l.AccountId)
+            .Select(l => l.SubsidiaryAccountId ?? l.OperationalAccountId ?? l.AccountId)
             .Distinct()
             .ToArray();
         var accounts = (await _db.QueryAsync<(long AccountId, string Code, string Name)>(
@@ -333,15 +345,15 @@ public class AccountingPostingService
             var amt = GetAmount(l.AmountSource, l.FixedAmount);
             if (amt == 0) continue;
             
-            // Single entry per line: use OperationalAccountId if present (replacement)
-            var accountToShow = l.OperationalAccountId ?? l.AccountId;
+            // Single entry per line: prefer the selected subsidiary account
+            var accountToShow = l.SubsidiaryAccountId ?? l.OperationalAccountId ?? l.AccountId;
             var acc = accounts[accountToShow];
             result.Add(new JournalLinePreview
             {
                 LineNo = lineNo,
                 AccountId = accountToShow,
                 AccountCode = acc.Code,
-                AccountName = acc.Name + (l.OperationalAccountId.HasValue ? " (عملیاتی)" : ""),
+                AccountName = acc.Name + (l.SubsidiaryAccountId.HasValue ? " (تفصیلی)" : l.OperationalAccountId.HasValue ? " (عملیاتی)" : ""),
                 MemberId = l.AllowMemberDim ? memberId : null,
                 Debit = l.Side == 1 ? amt : 0m,
                 Credit = l.Side == 2 ? amt : 0m

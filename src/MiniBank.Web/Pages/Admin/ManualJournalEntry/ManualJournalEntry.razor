@@ -23,6 +23,8 @@
 @inject MiniBank.Web.Services.Notifications.NotificationService Notifications
 @inject MiniBank.Web.Infrastructure.Repositories.FiscalYearRepository FiscalYearRepo
 @inject MiniBank.Web.Services.FiscalYearRangeProvider FiscalRange
+@inject MiniBank.Web.Infrastructure.Repositories.PostingTemplateRepository PTRepo
+@inject MiniBank.Web.Services.ReceiptAllocationPlanner AllocationPlanner
 @using System.Text.Json
 
 
@@ -2524,6 +2526,129 @@
     }
     .mje-nf-note { font-size: 12px; color: #6b7280; font-weight: 600; }
 
+    .mje-template-banner {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+        border-radius: 12px;
+        padding: 10px 14px;
+        margin: 10px 0;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.8;
+    }
+
+    .mje-template-banner i { color: #059669; }
+
+    .mje-template-reload {
+        margin-inline-start: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid #6ee7b7;
+        background: #fff;
+        color: #065f46;
+        border-radius: 9px;
+        padding: 5px 10px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .mje-template-reload:hover { background: #d1fae5; }
+
+    .mje-line-warning {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+        padding: 4px 8px;
+        border-radius: 8px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .mje-line-warning-member {
+        background: #fffbeb;
+        border-color: #fde68a;
+        color: #92400e;
+    }
+
+    .mje-allocation-banner {
+        flex-direction: column;
+        align-items: stretch;
+        background: #eef2ff;
+        color: #312e81;
+        border-color: #c7d2fe;
+    }
+
+    .mje-allocation-banner i { color: #4f46e5; }
+
+    .mje-allocation-head {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .mje-allocation-head .mje-template-reload {
+        border-color: #c7d2fe;
+        color: #3730a3;
+    }
+
+    .mje-allocation-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+    }
+
+    .mje-allocation-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 9px;
+        border-radius: 999px;
+        border: 1px solid #c7d2fe;
+        background: #fff;
+        color: #1e1b4b;
+        font-size: 11px;
+        font-weight: 800;
+        line-height: 1.7;
+    }
+
+    .mje-allocation-chip.mje-allocation-chip-loan {
+        border-color: #ddd6fe;
+        background: #f5f3ff;
+        color: #5b21b6;
+    }
+
+    .mje-allocation-chip.mje-allocation-chip-deposit {
+        border-color: #a7f3d0;
+        background: #ecfdf5;
+        color: #065f46;
+    }
+
+    .mje-allocation-warn {
+        margin-top: 6px;
+        padding: 5px 9px;
+        border-radius: 8px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.9;
+    }
+
     @@media (max-width: 768px) {
         .mje-nf-scroll { max-height: 50vh; }
         .notify-after-save-toggle { width: 100%; max-width: none; }
@@ -2543,6 +2668,58 @@
             <i class="fas fa-home"></i> بازگشت به داشبورد
         </button>
     </div>
+    @if (!string.IsNullOrWhiteSpace(_appliedTemplateName))
+    {
+        <div class="mje-template-banner">
+            <i class="fas fa-wand-magic-sparkles"></i>
+            <span>خطوط از الگوی «<strong>@_appliedTemplateName</strong>» پر شده است؛ فقط بررسی و تأیید کنید.</span>
+            <button type="button" class="mje-template-reload" @onclick="ReloadFromTemplateAsync">
+                <i class="fas fa-rotate"></i> بارگذاری مجدد از الگو
+            </button>
+        </div>
+    }
+    @if (_allocationMode && _allocationPlan != null)
+    {
+        <div class="mje-template-banner mje-allocation-banner">
+            <div class="mje-allocation-head">
+                <i class="fas fa-layer-group"></i>
+                <span>خطوط بر اساس <strong>تخصیص چندالگویی مرحله اول</strong> ساخته شده است (اولویت وام، سپس سپرده)؛ فقط بررسی و تأیید کنید.</span>
+                <button type="button" class="mje-template-reload" @onclick="ReloadAllocationPlanAsync">
+                    <i class="fas fa-rotate"></i> بارگذاری مجدد از تخصیص
+                </button>
+            </div>
+
+            <div class="mje-allocation-chips">
+                @foreach (var allocation in _allocationPlan.Allocations)
+                {
+                    var chipClass = allocation.Kind == PostingTemplateClassifier.Kind.Loan
+                        ? "mje-allocation-chip mje-allocation-chip-loan"
+                        : "mje-allocation-chip mje-allocation-chip-deposit";
+
+                    <span class="@chipClass">
+                        <i class="fas @(allocation.Kind == PostingTemplateClassifier.Kind.Loan ? "fa-hand-holding-dollar" : "fa-piggy-bank")"></i>
+                        <span>@allocation.MemberName</span>
+                        <span>— @allocation.TemplateName</span>
+                        <span>: @allocation.Amount.ToString("N0") ریال</span>
+                        @if (allocation.Kind == PostingTemplateClassifier.Kind.Loan)
+                        {
+                            <span>(اصل @allocation.Principal.ToString("N0") / سود @allocation.Interest.ToString("N0")@(allocation.Penalty > 0 ? $" / جریمه {allocation.Penalty:N0}" : ""))</span>
+                        }
+                    </span>
+                }
+            </div>
+
+            @if (_allocationPlan.Warnings.Count > 0)
+            {
+                <div class="mje-allocation-warn">
+                    @foreach (var warning in _allocationPlan.Warnings)
+                    {
+                        <div><i class="fas fa-triangle-exclamation"></i> @warning</div>
+                    }
+                </div>
+            }
+        </div>
+    }
     @if (IsLoading)
     {
         <div style="text-align:center; padding: 20px;">
@@ -2807,6 +2984,24 @@
                                                   Searchable="true" 
                                                   SearchPlaceholder="جستجوی حساب تفضیلی..."
                                                   Items="@(line.AvailableSubsidiaries.Select(s => new DsDropdown.DsDropdownItem { Value = s.AccountId.ToString(), Text = $"{s.Code} - {s.Name}" }).ToList())" />
+
+                                            @if (line.AccountId > 0 && (!line.SubsidiaryId.HasValue || line.SubsidiaryId.Value == 0))
+                                            {
+                                                @if (line.RequiresMemberSubsidiary && TargetHouseholdMemberIds.Count > 1)
+                                                {
+                                                    <div class="mje-line-warning mje-line-warning-member">
+                                                        <i class="fas fa-user-group"></i>
+                                                        <span>خانوار @TargetHouseholdMemberIds.Count عضو دارد؛ تفضیلی عضو را دستی انتخاب کنید</span>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="mje-line-warning">
+                                                        <i class="fas fa-triangle-exclamation"></i>
+                                                        <span>تفضیلی برای این معین انتخاب نشده است</span>
+                                                    </div>
+                                                }
+                                            }
 
                                             <div style="display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; color:#374151;">
                                                 <input type="checkbox" checked="@line.UseHouseholdMemberFilter" @onchange="(ChangeEventArgs e) => { bool v; bool.TryParse(e.Value?.ToString(), out v); ToggleHouseholdMemberFilter(line, v); }" />
@@ -3160,6 +3355,24 @@
                                               Searchable="true" 
                                               SearchPlaceholder="جستجوی تفضیلی..."
                                               Items="@(line.AvailableSubsidiaries.Select(s => new DsDropdown.DsDropdownItem { Value = s.AccountId.ToString(), Text = $"{s.Code} - {s.Name}" }).ToList())" />
+
+                                @if (line.AccountId > 0 && (!line.SubsidiaryId.HasValue || line.SubsidiaryId.Value == 0))
+                                {
+                                    @if (line.RequiresMemberSubsidiary && TargetHouseholdMemberIds.Count > 1)
+                                    {
+                                        <div class="mje-line-warning mje-line-warning-member">
+                                            <i class="fas fa-user-group"></i>
+                                            <span>خانوار @TargetHouseholdMemberIds.Count عضو دارد؛ تفضیلی عضو را دستی انتخاب کنید</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="mje-line-warning">
+                                            <i class="fas fa-triangle-exclamation"></i>
+                                            <span>تفضیلی برای این معین انتخاب نشده است</span>
+                                        </div>
+                                    }
+                                }
 
                                 @if (ShouldShowMemberInfoTable(line))
                                 {
@@ -3541,6 +3754,9 @@
     [SupplyParameterFromQuery(Name = "journalId")]
     public long? JournalId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "templateId")]
+    public int? TemplateId { get; set; }
+
     [SupplyParameterFromQuery(Name = "oldAmount")]
     public decimal? OldReceiptAmount { get; set; }
 
@@ -3566,6 +3782,15 @@
     private string OccurredAt = "";
     private string Description = "";
     private string? _originalJournalNotes;
+    private string? _appliedTemplateName;
+    private int? _appliedTemplateId;
+    private int? _receiptPostingTemplateId;
+    private int? _effectiveTemplateId;
+    private bool _draftRestored;
+    private bool _allocationMode;
+    private string? _allocationSignature;
+    private List<HouseholdReceiptAllocation> _receiptAllocations = new();
+    private ReceiptAllocationPlan? _allocationPlan;
     private List<ManualJournalLine> JournalLines = new();
 
     private bool hasUnsavedChanges = false;
@@ -3798,6 +4023,8 @@
         public long AccountId { get; set; }
         public long? SubsidiaryId { get; set; }
         public long? MemberId { get; set; }
+        // خطی که الگو برای آن «تفضیلی عضو» خواسته است
+        public bool RequiresMemberSubsidiary { get; set; }
         public bool UseHouseholdMemberFilter { get; set; } = true;
         public decimal TotalDepositPrincipal { get; set; }
         public decimal TotalDepositInterest { get; set; }
@@ -4253,7 +4480,37 @@ ORDER BY InstallmentNo ASC";
             await LoadJournalHistory();
         }
 
+        _effectiveTemplateId = TemplateId ?? _receiptPostingTemplateId;
+        if (_effectiveTemplateId.HasValue && _effectiveTemplateId.Value <= 0)
+            _effectiveTemplateId = null;
+
+        // تخصیص‌های رسید در حالت ویرایش هم خوانده می‌شوند؛ وگرنه خطوط قدیمی سند نمایش داده
+        // می‌شوند و مبلغ/ردیف‌های اصلاح‌شده مرحله اول روی سند اعمال نمی‌شود.
+        if (ReceiptId.HasValue)
+            await LoadReceiptAllocationPlanAsync();
+
+        // در تخصیص چندالگویی، الگوی واحد مرحله اول مبنا نیست.
+        if (_allocationMode)
+            _effectiveTemplateId = null;
+
         await TryRestoreDraftAsync();
+
+        if (_allocationMode)
+        {
+            if (_draftRestored)
+                await HealAllocationDraftAsync();
+            else
+                await ApplyAllocationPlanAsync();
+        }
+        // الگوی انتخابی در مرحله اول همیشه مبنا است؛ اگر پیش‌نویس قبلی با آن هم‌خوان باشد
+        // فقط تفضیلی‌های ناقص ترمیم می‌شود، وگرنه خطوط الگو جایگزین می‌شوند.
+        else if (_effectiveTemplateId.HasValue && !IsEditMode)
+        {
+            if (_draftRestored)
+                await ReconcileDraftWithTemplateAsync(_effectiveTemplateId.Value);
+            else
+                await ApplyPostingTemplateAsync(_effectiveTemplateId.Value);
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -4289,7 +4546,8 @@ ORDER BY InstallmentNo ASC";
                 hr.TransactionType,
                 hr.PayChannel as Channel,
                 h.Name as HouseholdName,
-                hr.CounterpartyName
+                hr.CounterpartyName,
+                hr.PostingTemplateId
             FROM dbo.HouseholdReceipts hr
             LEFT JOIN dbo.Households h ON hr.TargetHouseholdId = h.HouseholdId
             WHERE hr.HouseholdReceiptId = @Id";
@@ -4332,6 +4590,8 @@ ORDER BY InstallmentNo ASC";
         
         OccurredAt = GetJalaliDateFromGregorian(((DateTime)receipt.OccurredAt).ToLocalTime());
         Description = (string?)receipt.Notes ?? "";
+
+        _receiptPostingTemplateId = (int?)receipt.PostingTemplateId;
     }
 
     // ... rest of the code remains the same ...
@@ -4360,6 +4620,550 @@ ORDER BY InstallmentNo ASC";
         // Load all members for household filtering
         var members = await MemberService.GetAsync(isActive: true);
         AvailableMembers = members.ToList();
+    }
+
+    private async Task ApplyPostingTemplateAsync(int templateId)
+    {
+        var template = await PTRepo.GetByIdAsync(templateId);
+        if (template is null)
+        {
+            _appliedTemplateId = null;
+            _appliedTemplateName = null;
+            Toast.Warning("الگوی انتخابی یافت نشد");
+            return;
+        }
+
+        var templateLines = (await PTRepo.GetLinesAsync(templateId))
+            .OrderBy(l => l.LineNo)
+            .ToList();
+        if (templateLines.Count == 0)
+        {
+            Toast.Warning("الگوی انتخابی خطی ندارد");
+            return;
+        }
+
+        var lines = new List<ManualJournalLine>();
+        var missingAmounts = 0;
+        var missingSubsidiaries = 0;
+        var memberLinesNeedingSelection = 0;
+        var invalidSubsidiaryLines = new List<int>();
+
+        foreach (var t in templateLines)
+        {
+            var amount = t.AmountSource switch
+            {
+                1 => ReceiptTotalAmount,
+                8 => t.FixedAmount ?? 0m,
+                _ => 0m
+            };
+            if (amount <= 0)
+                missingAmounts++;
+
+            var line = new ManualJournalLine
+            {
+                AccountId = t.AccountId,
+                Debit = t.Side == 1 ? amount : 0m,
+                Credit = t.Side == 2 ? amount : 0m,
+                Description = string.IsNullOrWhiteSpace(t.Description) ? string.Empty : t.Description.Trim()
+            };
+
+            LoadSubsidiariesForMainAccount(line);
+
+            if (!ApplyTemplateSubsidiary(line, t))
+                invalidSubsidiaryLines.Add(t.LineNo);
+
+            if (!line.SubsidiaryId.HasValue || line.SubsidiaryId.Value == 0)
+                missingSubsidiaries++;
+
+            if (line.RequiresMemberSubsidiary &&
+                (!line.SubsidiaryId.HasValue || line.SubsidiaryId.Value == 0))
+                memberLinesNeedingSelection++;
+
+            lines.Add(line);
+        }
+
+        JournalLines = lines;
+        MoveZeroAmountLinesToEnd();
+        await LoadMemberSnapshotsAsync(JournalLines);
+        _appliedTemplateId = templateId;
+        _appliedTemplateName = template.TemplateName;
+        UpdateUsedAmount();
+        MarkDirty();
+
+        var notes = new List<string>();
+        if (missingAmounts > 0) notes.Add($"{missingAmounts} خط نیاز به مبلغ دارد");
+        if (memberLinesNeedingSelection > 0 && TargetHouseholdMemberIds.Count > 1)
+            notes.Add($"خانوار {TargetHouseholdMemberIds.Count} عضو دارد و تفضیلی عضو برای {memberLinesNeedingSelection} خط باید دستی انتخاب شود");
+        if (invalidSubsidiaryLines.Count > 0)
+            notes.Add($"تفضیلی تعیین‌شده در الگو برای خط {string.Join("، ", invalidSubsidiaryLines)} در دسترس نیست");
+        if (missingSubsidiaries > 0) notes.Add($"{missingSubsidiaries} خط نیاز به انتخاب تفضیلی دارد");
+
+        if (notes.Count > 0)
+            Toast.Warning($"خطوط الگوی «{template.TemplateName}» بارگذاری شد؛ {string.Join(" و ", notes)}.");
+        else
+            Toast.Success($"خطوط الگوی «{template.TemplateName}» بارگذاری شد؛ لطفاً بررسی و تأیید کنید.");
+    }
+
+    private async Task LoadReceiptAllocationPlanAsync()
+    {
+        _receiptAllocations = new();
+        _allocationPlan = null;
+        _allocationMode = false;
+        _allocationSignature = null;
+
+        if (!ReceiptId.HasValue)
+            return;
+
+        try
+        {
+            var rows = (await _db.QueryAsync<HouseholdReceiptAllocation>(
+                "SELECT * FROM dbo.HouseholdReceiptAllocations WHERE HouseholdReceiptId = @receiptId ORDER BY SortOrder",
+                new { receiptId = ReceiptId.Value })).ToList();
+
+            // تخصیص‌های سایر ماژول‌ها (بدون AmountMode) به این قابلیت مربوط نیستند.
+            if (rows.Count == 0 || rows.Any(r => !r.AmountMode.HasValue))
+                return;
+
+            _receiptAllocations = rows;
+            _allocationMode = true;
+            _allocationSignature = BuildAllocationSignature(rows);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading receipt allocations: {ex.Message}");
+        }
+    }
+
+    private static string BuildAllocationSignature(IEnumerable<HouseholdReceiptAllocation> rows)
+        => string.Join("|", rows
+            .OrderBy(r => r.SortOrder)
+            .Select(r => $"{r.AllocationId}:{r.MemberId}:{r.PostingTemplateId}:{r.AmountMode}:{r.Amount}"));
+
+    private async Task ApplyAllocationPlanAsync()
+    {
+        if (!_allocationMode || _receiptAllocations.Count == 0)
+            return;
+
+        var planRows = _receiptAllocations.Select(a => new ReceiptAllocationPlanRow
+        {
+            SortOrder = a.SortOrder,
+            MemberId = a.MemberId,
+            PostingTemplateId = a.PostingTemplateId ?? 0,
+            AmountMode = a.AmountMode ?? ReceiptAllocationModes.Fixed,
+            Amount = a.Amount
+        }).ToList();
+
+        var plan = await AllocationPlanner.BuildAsync(
+            planRows,
+            ReceiptTotalAmount,
+            GetEffectiveOccurredAt().Date,
+            includePenalty: true);
+
+        _allocationPlan = plan;
+
+        if (plan.Errors.Count > 0)
+        {
+            _appliedTemplateId = null;
+            _appliedTemplateName = null;
+            Toast.Error("تخصیص چندالگویی قابل اجرا نیست:\n" + string.Join("\n", plan.Errors));
+            return;
+        }
+
+        var lines = new List<ManualJournalLine>();
+        var lineWarnings = new List<string>();
+        var templateCache = new Dictionary<int, (PostingTemplate Template, List<PostingTemplateLine> Lines)>();
+
+        foreach (var allocation in plan.Allocations)
+        {
+            if (!templateCache.TryGetValue(allocation.PostingTemplateId, out var templateData))
+            {
+                var template = await PTRepo.GetByIdAsync(allocation.PostingTemplateId);
+                if (template is null)
+                {
+                    lineWarnings.Add($"الگوی «{allocation.TemplateName}» یافت نشد.");
+                    continue;
+                }
+
+                var templateLines = (await PTRepo.GetLinesAsync(allocation.PostingTemplateId))
+                    .OrderBy(l => l.LineNo)
+                    .ToList();
+                templateData = (template, templateLines);
+                templateCache[allocation.PostingTemplateId] = templateData;
+            }
+
+            foreach (var templateLine in templateData.Lines)
+            {
+                var amount = ResolveAllocationLineAmount(allocation, templateLine);
+
+                // خطی که مبلغ محاسبه‌شده‌اش صفر است (مثل جریمه بدون جریمه) اصلاً ساخته نمی‌شود؛
+                // در تخصیص، مبلغها محاسبه شده‌اند و خط صفر معنایی ندارد.
+                if (amount <= 0m)
+                    continue;
+
+                var line = new ManualJournalLine
+                {
+                    AccountId = templateLine.AccountId,
+                    Debit = templateLine.Side == 1 ? amount : 0m,
+                    Credit = templateLine.Side == 2 ? amount : 0m,
+                    RequiresMemberSubsidiary = templateLine.AllowMemberDimension,
+                    // شرح تعریف‌شده در الگو اولویت دارد؛ در غیر این صورت شرح خودکار تخصیص ساخته می‌شود.
+                    Description = string.IsNullOrWhiteSpace(templateLine.Description)
+                        ? BuildAllocationLineDescription(allocation)
+                        : templateLine.Description.Trim()
+                };
+
+                LoadSubsidiariesForMainAccount(line);
+
+                if (templateLine.AllowMemberDimension)
+                {
+                    if (!SelectMemberSubsidiaryForAllocation(line, allocation.MemberId))
+                        lineWarnings.Add($"تفضیلی عضو «{allocation.MemberName}» یافت نشد.");
+                }
+                else if (!ApplyTemplateSubsidiary(line, templateLine))
+                {
+                    lineWarnings.Add($"تفضیلی تعیین‌شده در الگوی «{allocation.TemplateName}» در دسترس نیست.");
+                }
+
+                lines.Add(line);
+            }
+        }
+
+        lines = MergeEquivalentAllocationLines(lines);
+
+        if (lines.Count == 0)
+        {
+            Toast.Warning("هیچ خطی با مبلغ غیرصفر از تخصیص ساخته نشد؛ خطوط قبلی حفظ شدند.");
+            return;
+        }
+
+        JournalLines = lines;
+        MoveZeroAmountLinesToEnd();
+        await LoadMemberSnapshotsAsync(JournalLines);
+        _appliedTemplateId = null;
+        _appliedTemplateName = null;
+        ApplyLatePenalty = plan.HasPenalty;
+        UpdateUsedAmount();
+        MarkDirty();
+
+        var debit = JournalLines.Sum(l => l.Debit);
+        var credit = JournalLines.Sum(l => l.Credit);
+        if (JournalLines.Count > 0 && Math.Abs(debit - credit) > 0.01m)
+            lineWarnings.Add($"جمع بدهکار و بستانکار خطوط تولیدشده برابر نیست ({debit:N0} / {credit:N0})؛ الگوهای انتخابی را بررسی کنید.");
+
+        var messages = new List<string>();
+        messages.AddRange(plan.Warnings);
+        messages.AddRange(lineWarnings.Distinct());
+
+        if (messages.Count > 0)
+        {
+            var summary = string.Join(" | ", messages.Take(3));
+            if (messages.Count > 3) summary += " ...";
+            Toast.Warning("خطوط تخصیص ساخته شد؛ " + summary);
+        }
+        else
+        {
+            Toast.Success("خطوط بر اساس تخصیص چندالگویی ساخته شد؛ لطفاً بررسی و تأیید کنید.");
+        }
+    }
+
+    // شرح خودکار خط با «بابت» شروع می‌شود و فقط عملیات را می‌گوید (سپرده/قسط وام با دوره اقساط)؛
+    // نام عضو در شرح خودکار درج نمی‌شود چون تفضیلی عضو روی خود خط مشخص است.
+    private static string BuildAllocationLineDescription(PlannedReceiptAllocation allocation)
+    {
+        string action;
+        if (allocation.Kind == PostingTemplateClassifier.Kind.Loan)
+        {
+            var period = (allocation.PeriodLabel ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(period))
+                action = "واریز قسط وام";
+            else
+                action = allocation.InstallmentCount > 1
+                    ? $"واریز اقساط وام {period}"
+                    : $"واریز قسط وام {period}";
+        }
+        else
+        {
+            action = string.IsNullOrWhiteSpace(allocation.TemplateName)
+                ? "واریز سپرده"
+                : allocation.TemplateName.Trim();
+        }
+
+        return action.StartsWith("بابت", StringComparison.Ordinal) ? action : $"بابت {action}";
+    }
+
+    // شرح خط تجمیعی: عملیات‌های متمایز با « + » کنار هم می‌آیند.
+    // چون ممکن است چند بار پشت سر هم تجمیع شود، هر عمل بر اساس متن بدون «بابت/واریز/دریافت» یکتا می‌شود
+    // تا تکرارهایی مثل «+ سپرده عضو + سپرده عضو» ساخته نشود.
+    private static string CombineAllocationLineDescriptions(string first, string second)
+    {
+        static List<string> SplitActions(string? text)
+            => (text ?? string.Empty)
+                .Split(" + ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+        static string StripVerb(string action)
+        {
+            var value = action.StartsWith("بابت ", StringComparison.Ordinal) ? action[5..].Trim() : action;
+            return value.StartsWith("واریز ", StringComparison.Ordinal) ? value[6..].Trim()
+                 : value.StartsWith("دریافت ", StringComparison.Ordinal) ? value[7..].Trim()
+                 : value;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var combined = new List<string>();
+        foreach (var action in SplitActions(first).Concat(SplitActions(second)))
+        {
+            var normalized = StripVerb(action);
+            if (string.IsNullOrWhiteSpace(normalized) || !seen.Add(normalized))
+                continue;
+
+            // فقط عمل اول «واریز/دریافت» را نگه می‌دارد تا شرح کوتاه بماند.
+            combined.Add(combined.Count == 0 ? action : normalized);
+        }
+
+        return string.Join(" + ", combined);
+    }
+
+    // خطوط هم‌ماهیت چند الگو (همان معین، همان تفصیلی، همان عضو و همان سمت)
+    // به یک خط تجمیعی تبدیل می‌شوند تا حساب مشترک مثل ۱۲۰۱ تکراری ثبت نشود.
+    private static List<ManualJournalLine> MergeEquivalentAllocationLines(IEnumerable<ManualJournalLine> lines)
+    {
+        var merged = new List<ManualJournalLine>();
+
+        foreach (var line in lines)
+        {
+            var isDebit = line.Debit > 0m;
+            var target = merged.FirstOrDefault(x =>
+                x.AccountId == line.AccountId &&
+                x.SubsidiaryId == line.SubsidiaryId &&
+                x.MemberId == line.MemberId &&
+                (x.Debit > 0m) == isDebit);
+
+            if (target is null)
+            {
+                merged.Add(line);
+                continue;
+            }
+
+            target.Debit += line.Debit;
+            target.Credit += line.Credit;
+
+            if (!string.Equals(target.Description, line.Description, StringComparison.Ordinal))
+                target.Description = CombineAllocationLineDescriptions(target.Description, line.Description);
+
+            foreach (var subsidiary in line.AvailableSubsidiaries)
+            {
+                if (target.AvailableSubsidiaries.All(s => s.AccountId != subsidiary.AccountId))
+                    target.AvailableSubsidiaries.Add(subsidiary);
+            }
+        }
+
+        return merged;
+    }
+
+    private static decimal ResolveAllocationLineAmount(
+        PlannedReceiptAllocation allocation,
+        PostingTemplateLine templateLine)
+    {
+        var isLoan = allocation.Kind == PostingTemplateClassifier.Kind.Loan;
+        return templateLine.AmountSource switch
+        {
+            1 => allocation.Amount,           // کل مبلغ نقدی تخصیص (وام: اصل + سود؛ جریمه جدا از ۲۲۰۲ کسر می‌شود)
+            2 => isLoan ? allocation.Principal : 0m,   // اصل وام
+            3 => isLoan ? allocation.Interest : 0m,    // سود وام
+            6 => isLoan ? allocation.Penalty : 0m,     // جریمه تاخیر قسط
+            9 => isLoan ? 0m : allocation.Principal,   // اصل سپرده
+            10 => isLoan ? 0m : allocation.Interest,   // سود سپرده
+            8 => templateLine.FixedAmount ?? 0m,
+            _ => 0m
+        };
+    }
+
+    private bool SelectMemberSubsidiaryForAllocation(ManualJournalLine line, long memberId)
+    {
+        var memberAccount = line.AvailableSubsidiaries.FirstOrDefault(a => a.MemberId == memberId)
+            ?? AvailableAccounts.FirstOrDefault(a => a.Level == 4 && a.MemberId == memberId);
+
+        if (memberAccount is null)
+            return false;
+
+        if (!line.AvailableSubsidiaries.Any(a => a.AccountId == memberAccount.AccountId))
+        {
+            line.AvailableSubsidiaries.Add(memberAccount);
+            line.AvailableSubsidiaries = line.AvailableSubsidiaries.OrderBy(a => a.Code).ToList();
+        }
+
+        SelectSubsidiary(line, memberAccount);
+        return true;
+    }
+
+    // پیش‌نویسِ هم‌خوان با تخصیص را نگه می‌دارد و تفضیلی‌های خالی را ترمیم می‌کند.
+    private async Task HealAllocationDraftAsync()
+    {
+        foreach (var line in JournalLines)
+        {
+            if (line.SubsidiaryId.HasValue && line.SubsidiaryId.Value > 0)
+                continue;
+
+            if (line.MemberId.HasValue && line.MemberId.Value > 0)
+                SelectMemberSubsidiaryForAllocation(line, line.MemberId.Value);
+        }
+
+        await LoadMemberSnapshotsAsync(JournalLines);
+        UpdateUsedAmount();
+        MarkDirty();
+    }
+
+    private async Task ReloadAllocationPlanAsync()
+    {
+        if (!_allocationMode)
+            return;
+
+        if (JournalLines.Count > 0)
+        {
+            var confirmed = await JS.InvokeAsync<bool>("confirm",
+                "خطوط فعلی با خطوط تخصیص چندالگویی جایگزین می‌شوند. ادامه می‌دهید؟");
+            if (!confirmed)
+                return;
+        }
+
+        await LoadReceiptAllocationPlanAsync();
+        await ApplyAllocationPlanAsync();
+    }
+
+    // تفضیلی تعیین‌شده در الگو را روی خط اعمال می‌کند.
+    // خروجی false یعنی الگو تفضیلی مشخص کرده ولی آن حساب در دسترس نیست.
+    private bool ApplyTemplateSubsidiary(ManualJournalLine line, PostingTemplateLine t)
+    {
+        line.RequiresMemberSubsidiary = t.AllowMemberDimension;
+
+        if (!t.SubsidiaryAccountId.HasValue || t.SubsidiaryAccountId.Value <= 0)
+        {
+            if (t.AllowMemberDimension)
+                TryAutoSelectSingleMemberSubsidiary(line);
+            return true;
+        }
+
+        var subsidiary = AvailableAccounts.FirstOrDefault(a => a.AccountId == t.SubsidiaryAccountId.Value);
+        if (subsidiary is null)
+            return false;
+
+        if (t.AllowMemberDimension && subsidiary.MemberId.HasValue)
+        {
+            // تفضیلی عضو فقط برای خانوار تک‌عضو خودکار انتخاب می‌شود؛
+            // در خانوار چندعضو انتخاب دستی است و در رابط کاربری هشدار داده می‌شود.
+            if (TargetHouseholdMemberIds.Count == 1 &&
+                TargetHouseholdMemberIds.Contains(subsidiary.MemberId.Value))
+            {
+                SelectSubsidiary(line, subsidiary);
+                return true;
+            }
+
+            if (TargetHouseholdMemberIds.Count == 0 ||
+                !TargetHouseholdMemberIds.Contains(subsidiary.MemberId.Value))
+                return false;
+
+            return true;
+        }
+
+        if (!line.AvailableSubsidiaries.Any(a => a.AccountId == subsidiary.AccountId))
+        {
+            var belongsToMainAccount = subsidiary.ParentAccountId == line.AccountId || subsidiary.ParentAccountId == null;
+            if (!belongsToMainAccount)
+                return false;
+            line.AvailableSubsidiaries.Add(subsidiary);
+            line.AvailableSubsidiaries = line.AvailableSubsidiaries.OrderBy(a => a.Code).ToList();
+        }
+
+        SelectSubsidiary(line, subsidiary);
+        return true;
+    }
+
+    private static void SelectSubsidiary(ManualJournalLine line, Account account)
+    {
+        line.SubsidiaryId = account.AccountId;
+        line.MemberId = account.MemberId;
+    }
+
+    // اگر خانوار دقیقاً یک عضو داشته باشد، تفضیلی همان عضو به‌صورت خودکار انتخاب می‌شود.
+    private bool TryAutoSelectSingleMemberSubsidiary(ManualJournalLine line)
+    {
+        if (line.SubsidiaryId.HasValue && line.SubsidiaryId.Value > 0)
+            return false;
+        if (TargetHouseholdMemberIds.Count != 1)
+            return false;
+
+        var memberId = TargetHouseholdMemberIds.First();
+        var memberAccount = line.AvailableSubsidiaries.FirstOrDefault(a => a.MemberId == memberId)
+            ?? AvailableAccounts.FirstOrDefault(a => a.Level == 4 && a.MemberId == memberId);
+        if (memberAccount is null)
+            return false;
+
+        if (!line.AvailableSubsidiaries.Any(a => a.AccountId == memberAccount.AccountId))
+        {
+            line.AvailableSubsidiaries.Add(memberAccount);
+            line.AvailableSubsidiaries = line.AvailableSubsidiaries.OrderBy(a => a.Code).ToList();
+        }
+
+        SelectSubsidiary(line, memberAccount);
+        return true;
+    }
+
+    // پیش‌نویسِ هم‌خوان با الگو را نگه می‌دارد ولی تفضیلی‌های ناقص را از الگو ترمیم می‌کند.
+    private async Task ReconcileDraftWithTemplateAsync(int templateId)
+    {
+        var template = await PTRepo.GetByIdAsync(templateId);
+        var templateLines = (await PTRepo.GetLinesAsync(templateId))
+            .OrderBy(l => l.LineNo)
+            .ToList();
+        if (template is null || templateLines.Count == 0)
+        {
+            await ApplyPostingTemplateAsync(templateId);
+            return;
+        }
+
+        _appliedTemplateId = templateId;
+        _appliedTemplateName = template.TemplateName;
+
+        var healed = 0;
+        foreach (var line in JournalLines)
+        {
+            if (line.SubsidiaryId.HasValue && line.SubsidiaryId.Value > 0)
+                continue;
+
+            var t = templateLines.FirstOrDefault(x => x.AccountId == line.AccountId);
+            if (t is null)
+                continue;
+
+            if (ApplyTemplateSubsidiary(line, t) &&
+                line.SubsidiaryId.HasValue && line.SubsidiaryId.Value > 0)
+            {
+                healed++;
+            }
+        }
+
+        await LoadMemberSnapshotsAsync(JournalLines);
+        UpdateUsedAmount();
+        MarkDirty();
+
+        if (healed > 0)
+            Toast.Success($"{healed} خط از الگوی «{template.TemplateName}» ترمیم شد؛ لطفاً بررسی و تأیید کنید.");
+    }
+
+    private async Task ReloadFromTemplateAsync()
+    {
+        if (!_appliedTemplateId.HasValue)
+            return;
+
+        if (JournalLines.Count > 0)
+        {
+            var confirmed = await JS.InvokeAsync<bool>("confirm",
+                "خطوط فعلی با خطوط الگو جایگزین می‌شوند. ادامه می‌دهید؟");
+            if (!confirmed)
+                return;
+        }
+
+        await ApplyPostingTemplateAsync(_appliedTemplateId.Value);
     }
 
     private void AddLine()
@@ -4433,6 +5237,26 @@ ORDER BY InstallmentNo ASC";
             await JS.InvokeVoidAsync("eval", $"document.getElementById('journal-line-{line.LineId}')?.scrollIntoView({{ behavior: 'smooth', block: 'center' }})");
         }
     }
+
+    // خطوط بدون مبلغ همیشه انتهای لیست می‌آیند تا خطوط فعال بالای جدول بمانند.
+    private void MoveZeroAmountLinesToEnd()
+    {
+        if (JournalLines.Count < 2)
+            return;
+
+        var ordered = JournalLines
+            .Where(l => !IsZeroAmountLine(l))
+            .Concat(JournalLines.Where(IsZeroAmountLine))
+            .ToList();
+
+        if (ordered.SequenceEqual(JournalLines))
+            return;
+
+        JournalLines = ordered;
+    }
+
+    private static bool IsZeroAmountLine(ManualJournalLine line)
+        => line.Debit <= 0m && line.Credit <= 0m;
 
     // بارگذاری تفضیلی‌های یک حساب معین خاص
     private void LoadSubsidiariesForMainAccount(ManualJournalLine line)
@@ -4745,6 +5569,22 @@ ORDER BY InstallmentNo ASC";
         }
 
         await InvokeAsync(StateHasChanged);
+    }
+
+    // تفضیلی عضو که برنامه‌ای انتخاب شده (الگو/تخصیص/ترمیم پیش‌نویس) هم باید اطلاعات عضو را بگیرد؛
+    // انتخاب دستی از فهرست تفضیلی این کار را در OnSubsidiarySelected انجام می‌دهد.
+    private async Task LoadMemberSnapshotsAsync(IEnumerable<ManualJournalLine> lines)
+    {
+        foreach (var line in lines)
+        {
+            if (!line.SubsidiaryId.HasValue || line.SubsidiaryId.Value <= 0 || line.FinancialSnapshot != null)
+                continue;
+
+            var code = line.AvailableSubsidiaries?
+                .FirstOrDefault(s => s.AccountId == line.SubsidiaryId.Value)?.Code;
+            if (code?.StartsWith("M", StringComparison.OrdinalIgnoreCase) == true)
+                await LoadMemberDepositSummaryAsync(line);
+        }
     }
 
     private bool ShouldShowMemberInfoTable(ManualJournalLine line)
@@ -5935,11 +6775,14 @@ ORDER BY InstallmentNo ASC";
             {
                 AccountId = l.AccountId,
                 SubsidiaryId = l.SubsidiaryId,
+                MemberId = l.MemberId,
                 Debit = l.Debit,
                 Credit = l.Credit,
                 Description = l.Description,
                 UseHouseholdMemberFilter = l.UseHouseholdMemberFilter
-            }).ToList()
+            }).ToList(),
+            TemplateId = _allocationMode ? null : (_appliedTemplateId ?? _effectiveTemplateId),
+            AllocationSignature = _allocationSignature
         };
 
         var json = JsonSerializer.Serialize(draft);
@@ -5974,6 +6817,35 @@ ORDER BY InstallmentNo ASC";
             if (JournalLines.Count > 0) return;
             if (hasUnsavedChanges) return;
 
+            // پیش‌نویس باید با الگو/تخصیص انتخاب‌شده هم‌خوان باشد؛ پیش‌نویس قدیمی یا مربوط به
+            // پلن دیگر کنار گذاشته می‌شود تا خطوط و تفضیلی‌های فعلی دقیقاً اعمال شوند.
+            if (_allocationMode)
+            {
+                if (!string.Equals(draft.AllocationSignature, _allocationSignature, StringComparison.Ordinal))
+                {
+                    await RemoveDraftAsync();
+                    Toast.Warning("پیش‌نویس قبلی با تخصیص چندالگویی فعلی هم‌خوان نبود و کنار گذاشته شد.");
+                    return;
+                }
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(draft.AllocationSignature))
+                {
+                    await RemoveDraftAsync();
+                    Toast.Warning("پیش‌نویس مربوط به تخصیص چندالگویی قبلی کنار گذاشته شد.");
+                    return;
+                }
+
+                if (_effectiveTemplateId.HasValue &&
+                    (!draft.TemplateId.HasValue || draft.TemplateId.Value != _effectiveTemplateId.Value))
+                {
+                    await RemoveDraftAsync();
+                    Toast.Warning("پیش‌نویس قبلی با الگوی انتخاب‌شده هم‌خوان نبود و کنار گذاشته شد.");
+                    return;
+                }
+            }
+
             _isRestoringDraft = true;
             try
             {
@@ -5984,15 +6856,34 @@ ORDER BY InstallmentNo ASC";
                 {
                     AccountId = dl.AccountId,
                     SubsidiaryId = dl.SubsidiaryId,
+                    MemberId = dl.MemberId,
                     Debit = dl.Debit,
                     Credit = dl.Credit,
                     Description = dl.Description ?? string.Empty,
                     UseHouseholdMemberFilter = dl.UseHouseholdMemberFilter
                 }).ToList();
+                MoveZeroAmountLinesToEnd();
 
                 foreach (var line in JournalLines)
                 {
+                    var keepSubsidiaryId = line.SubsidiaryId;
+                    var keepMemberId = line.MemberId;
                     LoadSubsidiariesForMainAccount(line);
+
+                    // تفضیلی ذخیره‌شده نباید به‌خاطر فیلتر خانوار از خط حذف شود.
+                    if (keepSubsidiaryId.HasValue && keepSubsidiaryId.Value > 0 &&
+                        (!line.SubsidiaryId.HasValue || line.SubsidiaryId.Value <= 0))
+                    {
+                        var sub = AvailableAccounts.FirstOrDefault(a => a.AccountId == keepSubsidiaryId.Value);
+                        if (sub is not null &&
+                            (sub.ParentAccountId == line.AccountId || sub.ParentAccountId == null))
+                        {
+                            if (!line.AvailableSubsidiaries.Any(a => a.AccountId == sub.AccountId))
+                                line.AvailableSubsidiaries.Add(sub);
+                            line.SubsidiaryId = sub.AccountId;
+                            line.MemberId = keepMemberId ?? sub.MemberId;
+                        }
+                    }
                 }
 
                 foreach (var line in JournalLines)
@@ -6005,6 +6896,7 @@ ORDER BY InstallmentNo ASC";
 
                 UpdateUsedAmount();
                 hasUnsavedChanges = true;
+                _draftRestored = true;
                 _pendingAutoResize = true;
             }
             finally
@@ -6061,6 +6953,8 @@ ORDER BY InstallmentNo ASC";
     {
         public string? OccurredAt { get; set; }
         public string? Description { get; set; }
+        public int? TemplateId { get; set; }
+        public string? AllocationSignature { get; set; }
         public List<ManualJournalDraftLine> Lines { get; set; } = new();
     }
 
@@ -6068,6 +6962,7 @@ ORDER BY InstallmentNo ASC";
     {
         public long AccountId { get; set; }
         public long? SubsidiaryId { get; set; }
+        public long? MemberId { get; set; }
         public decimal Debit { get; set; }
         public decimal Credit { get; set; }
         public string? Description { get; set; }
@@ -7233,6 +8128,10 @@ SELECT CASE WHEN EXISTS (
     {
         // فقط _focusedField را پاک کن، _lastFocusedField را نگه دار
         _focusedField = null;
+
+        // بعد از پایان ویرایش مبلغ، خطوط بدون مبلغ به انتهای لیست می‌روند؛
+        // هنگام تایپ جابه‌جایی انجام نمی‌شود تا فوکوس از دست نرود.
+        MoveZeroAmountLinesToEnd();
     }
 
     // متد برای کنترل ورودی کیبورد - فقط کاراکترهای مجاز
@@ -7687,6 +8586,8 @@ SELECT CASE WHEN EXISTS (
 
                 JournalLines.Add(line);
             }
+
+            MoveZeroAmountLinesToEnd();
 
             // Load member snapshot/info for lines with selected subsidiary (edit mode)
             foreach (var line in JournalLines)

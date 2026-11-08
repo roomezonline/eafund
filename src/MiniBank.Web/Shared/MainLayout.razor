@@ -885,10 +885,6 @@
                                     <div style="font-weight:800;">@(_currentVersion ?? "—")</div>
                                 </div>
                             </div>
-                            <button class="menu-item" id="menu-install" style="width:100%; text-align:inherit; background:transparent; border:0; color:inherit; padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:8px; cursor:pointer; justify-content:flex-end; flex-direction: row-reverse;" @onclick="ShowInstallDialog">
-                                <i class="fa-solid fa-download" aria-hidden="true"></i>
-                                <span>نصب اپ</span>
-                            </button>
                             <button class="menu-item" id="menu-theme-toggle" style="width:100%; text-align:inherit; background:transparent; border:0; color:inherit; padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:8px; cursor:pointer; justify-content:flex-end; flex-direction: row-reverse;">
                                 <i class="fa-solid fa-adjust" aria-hidden="true"></i>
                                 <span>تغییر حالت (شب/روز)</span>
@@ -1163,7 +1159,6 @@
 <LoadingOverlay Show="@_showLoading" Title="صندوق امام علی (ع)" Subtitle="لطفاً صبر کنید..." Icon="fa-solid fa-vault" />
 <MudSnackbarProvider />
 <DsToastContainer />
-<InstallPromptDialog @ref="_installDialog" />
 
 @* Centralized confirmation dialog for app-level confirmations (e.g., Exit) *@
 
@@ -1173,7 +1168,6 @@
     [Inject] MiniBank.Web.Services.Auth.AuthActivityService Activity { get; set; } = default!;
     [Inject] MemberRepository MemberRepo { get; set; } = default!;
     [Inject] MiniBank.Web.Services.FiscalYearContext FyContext { get; set; } = default!;
-    [Inject] InstallPromptService InstallPrompt { get; set; } = default!;
 
     private bool _fyBannerVisible;
     private string _fyBannerYear = "";
@@ -1184,7 +1178,6 @@
     private bool _showLoading;
     private EventHandler<LocationChangedEventArgs>? _locationChangedHandler;
     private DateTime _today = DateTime.Now;
-    private InstallPromptDialog? _installDialog;
     private string? _currentVersion;
     private int _unreadCount = 3; // test data for unread notifications
 
@@ -1203,7 +1196,6 @@
     protected override void OnInitialized()
     {
         UpdateMemberAreaFlag(Nav.Uri);
-        InstallPrompt.ShowRequested += OpenInstallDialogAsync;
         _locationChangedHandler = (_, args) =>
         {
             _showLoading = true;
@@ -1428,20 +1420,6 @@
         Nav.NavigateTo("/logout", forceLoad: true);
     }
 
-    private async Task ShowInstallDialog()
-    {
-        try { await JS.InvokeVoidAsync("appNav.closeMenus"); } catch {}
-        await InstallPrompt.RequestShowAsync();
-    }
-
-    private async Task OpenInstallDialogAsync()
-    {
-        if (_installDialog is not null)
-        {
-            await _installDialog.OpenManuallyAsync();
-        }
-    }
-
     private async Task HideSoonAsync()
     {
         try
@@ -1474,7 +1452,6 @@
         }
 
         FyContext.OnChange -= OnFiscalYearChanged;
-        InstallPrompt.ShowRequested -= OpenInstallDialogAsync;
     }
 
     private Task Back()

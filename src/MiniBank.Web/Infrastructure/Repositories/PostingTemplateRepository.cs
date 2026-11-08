@@ -15,34 +15,61 @@ namespace MiniBank.Web.Infrastructure.Repositories
             if (onlyActive) where.Add("IsActive = 1");
             if (category.HasValue) where.Add("CategoryCode = @category");
             var whereSql = where.Count > 0 ? (" WHERE " + string.Join(" AND ", where)) : string.Empty;
-            var sql = $"SELECT PostingTemplateId, TemplateName, IsActive, CategoryCode FROM dbo.PostingTemplates{whereSql} ORDER BY TemplateName";
+            var sql = $"SELECT PostingTemplateId, TemplateName, IsActive, CategoryCode, Scope FROM dbo.PostingTemplates{whereSql} ORDER BY TemplateName";
             return await _db.QueryAsync<PostingTemplate>(sql, new { category });
         }
 
         public async Task<int> CreateAsync(string templateName)
         {
-            const string sql = @"INSERT INTO dbo.PostingTemplates (TemplateName, IsActive) OUTPUT INSERTED.PostingTemplateId VALUES (@templateName, 1)";
+            // جدول PostingTemplates تریگر Audit دارد؛ OUTPUT بدون INTO با تریگر فعال خطا می‌دهد.
+            const string sql = @"
+INSERT INTO dbo.PostingTemplates (TemplateName, IsActive) VALUES (@templateName, 1);
+SELECT CAST(SCOPE_IDENTITY() AS int);";
             return await _db.ExecuteScalarAsync<int>(sql, new { templateName });
         }
 
         // Overload with CategoryCode
         public async Task<int> CreateAsync(string templateName, byte? categoryCode)
         {
-            const string sql = @"INSERT INTO dbo.PostingTemplates (TemplateName, IsActive, CategoryCode) OUTPUT INSERTED.PostingTemplateId VALUES (@templateName, 1, @categoryCode)";
-            return await _db.ExecuteScalarAsync<int>(sql, new { templateName, categoryCode });
+            return await CreateAsync(templateName, categoryCode, isActive: true);
         }
 
-        public async Task<bool> UpdateTemplateAsync(int postingTemplateId, string templateName, byte? categoryCode)
+        public async Task<int> CreateAsync(string templateName, byte? categoryCode, bool isActive, byte? scope = null)
         {
-            const string sql = @"UPDATE dbo.PostingTemplates SET TemplateName = @templateName, CategoryCode = @categoryCode WHERE PostingTemplateId = @postingTemplateId";
-            var rows = await _db.ExecuteAsync(sql, new { postingTemplateId, templateName, categoryCode });
+            // جدول PostingTemplates تریگر Audit دارد؛ OUTPUT بدون INTO با تریگر فعال خطا می‌دهد.
+            const string sql = @"
+INSERT INTO dbo.PostingTemplates (TemplateName, IsActive, CategoryCode, Scope) VALUES (@templateName, @isActive, @categoryCode, @scope);
+SELECT CAST(SCOPE_IDENTITY() AS int);";
+            return await _db.ExecuteScalarAsync<int>(sql, new { templateName, categoryCode, isActive, scope });
+        }
+
+        public async Task<bool> UpdateTemplateAsync(int postingTemplateId, string templateName, byte? categoryCode, byte? scope = null, bool? isActive = null)
+        {
+            var sql = isActive.HasValue
+                ? @"UPDATE dbo.PostingTemplates SET TemplateName = @templateName, CategoryCode = @categoryCode, Scope = @scope, IsActive = @isActive WHERE PostingTemplateId = @postingTemplateId"
+                : @"UPDATE dbo.PostingTemplates SET TemplateName = @templateName, CategoryCode = @categoryCode, Scope = @scope WHERE PostingTemplateId = @postingTemplateId";
+            var rows = await _db.ExecuteAsync(sql, new
+            {
+                postingTemplateId,
+                templateName,
+                categoryCode,
+                scope,
+                isActive = isActive ?? false
+            });
+            return rows > 0;
+        }
+
+        public async Task<bool> SetActiveAsync(int postingTemplateId, bool isActive)
+        {
+            const string sql = @"UPDATE dbo.PostingTemplates SET IsActive = @isActive WHERE PostingTemplateId = @postingTemplateId";
+            var rows = await _db.ExecuteAsync(sql, new { postingTemplateId, isActive });
             return rows > 0;
         }
 
         public async Task<IEnumerable<PostingTemplateLine>> GetLinesAsync(int postingTemplateId)
         {
             const string sql = @"
-SELECT ptl.[PostingTemplateLineId], ptl.[PostingTemplateId], ptl.[LineNo], ptl.[AccountId], ptl.[OperationalAccountId], ptl.[Side], ptl.[AmountSource], ptl.[FixedAmount], ptl.[AllowMemberDimension],
+SELECT ptl.[PostingTemplateLineId], ptl.[PostingTemplateId], ptl.[LineNo], ptl.[AccountId], ptl.[SubsidiaryAccountId], ptl.[OperationalAccountId], ptl.[Side], ptl.[AmountSource], ptl.[FixedAmount], ptl.[AllowMemberDimension], ptl.[Description],
        a.[Code] AS AccountCode, a.[Name] AS AccountName
 FROM dbo.[PostingTemplateLines] ptl
 JOIN dbo.[Accounts] a ON a.[AccountId] = ptl.[AccountId]
@@ -54,9 +81,9 @@ ORDER BY ptl.[LineNo]";
         public async Task<int> AddLineAsync(PostingTemplateLine line)
         {
             const string sql = @"
-INSERT INTO dbo.PostingTemplateLines ([PostingTemplateId], [LineNo], [AccountId], [OperationalAccountId], [Side], [AmountSource], [FixedAmount], [AllowMemberDimension])
+INSERT INTO dbo.PostingTemplateLines ([PostingTemplateId], [LineNo], [AccountId], [SubsidiaryAccountId], [OperationalAccountId], [Side], [AmountSource], [FixedAmount], [AllowMemberDimension], [Description])
 OUTPUT INSERTED.PostingTemplateLineId
-VALUES (@PostingTemplateId, @LineNo, @AccountId, @OperationalAccountId, @Side, @AmountSource, @FixedAmount, @AllowMemberDimension)";
+VALUES (@PostingTemplateId, @LineNo, @AccountId, @SubsidiaryAccountId, @OperationalAccountId, @Side, @AmountSource, @FixedAmount, @AllowMemberDimension, @Description)";
             return await _db.ExecuteScalarAsync<int>(sql, line);
         }
 
@@ -66,11 +93,13 @@ VALUES (@PostingTemplateId, @LineNo, @AccountId, @OperationalAccountId, @Side, @
 UPDATE dbo.PostingTemplateLines 
 SET [LineNo] = @LineNo, 
     [AccountId] = @AccountId, 
+    [SubsidiaryAccountId] = @SubsidiaryAccountId,
     [OperationalAccountId] = @OperationalAccountId,
     [Side] = @Side, 
     [AmountSource] = @AmountSource, 
     [FixedAmount] = @FixedAmount,
-    [AllowMemberDimension] = @AllowMemberDimension
+    [AllowMemberDimension] = @AllowMemberDimension,
+    [Description] = @Description
 WHERE [PostingTemplateLineId] = @PostingTemplateLineId";
             var rows = await _db.ExecuteAsync(sql, line);
             return rows > 0;
@@ -111,7 +140,7 @@ WHERE [PostingTemplateLineId] = @PostingTemplateLineId";
         // Check if an account is referenced by any posting template line
         public async Task<PostingTemplate?> GetByIdAsync(int postingTemplateId)
         {
-            const string sql = "SELECT PostingTemplateId, TemplateName, IsActive, CategoryCode FROM dbo.PostingTemplates WHERE PostingTemplateId = @postingTemplateId";
+            const string sql = "SELECT PostingTemplateId, TemplateName, IsActive, CategoryCode, Scope FROM dbo.PostingTemplates WHERE PostingTemplateId = @postingTemplateId";
             return await _db.QueryFirstOrDefaultAsync<PostingTemplate>(sql, new { postingTemplateId });
         }
 

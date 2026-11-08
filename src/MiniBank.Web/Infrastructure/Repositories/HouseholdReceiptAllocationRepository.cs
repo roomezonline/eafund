@@ -17,12 +17,12 @@ namespace MiniBank.Web.Infrastructure.Repositories
 INSERT INTO dbo.HouseholdReceiptAllocations (
     HouseholdReceiptId, MemberId, Amount,
     PurposeType, PostingTemplateId, AmountPrincipal, AmountInterest, AmountPenalty,
-    Status, SortOrder, Notes
+    Status, SortOrder, AmountMode, Notes
 ) OUTPUT INSERTED.AllocationId
 VALUES (
     @HouseholdReceiptId, @MemberId, @Amount,
     @PurposeType, @PostingTemplateId, @AmountPrincipal, @AmountInterest, @AmountPenalty,
-    @Status, @SortOrder, @Notes
+    @Status, @SortOrder, @AmountMode, @Notes
 );";
             return await _connection.QuerySingleAsync<long>(sql, model);
         }
@@ -42,11 +42,11 @@ VALUES (
 INSERT INTO dbo.HouseholdReceiptAllocations (
     HouseholdReceiptId, MemberId, Amount,
     PurposeType, PostingTemplateId, AmountPrincipal, AmountInterest, AmountPenalty,
-    Status, SortOrder, Notes
+    Status, SortOrder, AmountMode, Notes
 ) VALUES (
     @HouseholdReceiptId, @MemberId, @Amount,
     @PurposeType, @PostingTemplateId, @AmountPrincipal, @AmountInterest, @AmountPenalty,
-    @Status, @SortOrder, @Notes
+    @Status, @SortOrder, @AmountMode, @Notes
 );";
                     await _connection.ExecuteAsync(sql, item, tx);
                     total++;
@@ -65,6 +65,48 @@ INSERT INTO dbo.HouseholdReceiptAllocations (
         {
             const string sql = "SELECT * FROM dbo.HouseholdReceiptAllocations WHERE HouseholdReceiptId = @receiptId ORDER BY SortOrder";
             return await _connection.QueryAsync<HouseholdReceiptAllocation>(sql, new { receiptId });
+        }
+
+        // جایگزینی کامل تخصیص‌های یک رسید (حذف قبلی‌ها و درج پلن جدید) به‌صورت اتمیک.
+        public async Task<int> ReplaceForReceiptAsync(long receiptId, IEnumerable<HouseholdReceiptAllocation> items)
+        {
+            if (_connection.State != ConnectionState.Open)
+                _connection.Open();
+
+            using var tx = _connection.BeginTransaction();
+            try
+            {
+                await _connection.ExecuteAsync(
+                    "DELETE FROM dbo.HouseholdReceiptAllocations WHERE HouseholdReceiptId = @receiptId",
+                    new { receiptId }, tx);
+
+                const string sql = @"
+INSERT INTO dbo.HouseholdReceiptAllocations (
+    HouseholdReceiptId, MemberId, Amount,
+    PurposeType, PostingTemplateId, AmountPrincipal, AmountInterest, AmountPenalty,
+    Status, SortOrder, AmountMode, Notes
+) VALUES (
+    @HouseholdReceiptId, @MemberId, @Amount,
+    @PurposeType, @PostingTemplateId, @AmountPrincipal, @AmountInterest, @AmountPenalty,
+    @Status, @SortOrder, @AmountMode, @Notes
+);";
+
+                var total = 0;
+                foreach (var item in items)
+                {
+                    item.HouseholdReceiptId = receiptId;
+                    await _connection.ExecuteAsync(sql, item, tx);
+                    total++;
+                }
+
+                tx.Commit();
+                return total;
+            }
+            catch
+            {
+                try { tx.Rollback(); } catch { }
+                throw;
+            }
         }
 
         public async Task<bool> DeleteByReceiptAsync(long receiptId)

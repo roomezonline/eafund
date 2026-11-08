@@ -1,898 +1,751 @@
 @page "/admin/posting-templates"
 @using MiniBank.Web.Models
 @using MiniBank.Web.Components.DesignSystem
+@using DsDropdownItem = MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem
+@using System.Globalization
 @inject MiniBank.Web.Infrastructure.Repositories.PostingTemplateRepository PTRepo
 @inject MiniBank.Web.Infrastructure.Repositories.AccountsRepository AccountsRepo
 @inject MiniBank.Web.Services.BankAccountService BankAccountService
 @inject MiniBank.Web.Components.DesignSystem.DsToastService Toast
-@inject Microsoft.AspNetCore.Components.NavigationManager Navigation
 
-<div class="posting-templates-duo">
-  <!-- Header -->
-  <DsPageHeader Icon="fa-solid fa-file-invoice" 
-                Title="الگوهای حسابداری" 
-                Subtitle="مدیریت الگوهای ثبت خودکار"
-                ShowBackButton="true"
-                ShowRefreshButton="true"
-                ShowAddButton="true"
-                AddButtonTitle="الگوی جدید"
-                OnRefreshClick="LoadPostingTemplates"
-                OnAddClick="AddNewTemplate">
-    <ChildContent>
-    </ChildContent>
-  </DsPageHeader>
+<DsPageHeader Icon="fa-solid fa-file-invoice"
+              Title="الگوهای حسابداری"
+              Subtitle="ساخت و مدیریت الگوهای ثبت خودکار سند"
+              ShowBackButton="true"
+              ShowRefreshButton="true"
+              ShowAddButton="true"
+              AddButtonTitle="الگوی جدید"
+              OnRefreshClick="ReloadAllAsync"
+              OnAddClick="OpenNewTemplateDialog" />
 
-  <div class="d-flex justify-content-between align-items-center mb-4">
-  <h4 class="mb-0">الگوهای حسابداری</h4>
-  <div class="d-flex gap-2">
-    <DsButton Variant="primary" 
-              OnClick="@(() => showNewTemplateDialog = true)">
-      <i class="fas fa-plus me-2"></i>
-      الگوی جدید
-    </DsButton>
-    @if (selectedTemplateId.HasValue)
-    {
-      <DsButton Variant="secondary" 
-                OnClick="@(() => OpenEditTemplateDialog())">
-        <i class="fas fa-pen me-2"></i>
-        ویرایش الگو
-      </DsButton>
-    }
+<div class="pt-page">
+  @if (loading)
+  {
+    <div class="pt-loading">
+      <span class="pt-spinner"></span>
+      <span>در حال بارگذاری الگوها...</span>
+    </div>
+  }
+  else
+  {
+    <DsCard Class="pt-toolbar">
+      <div class="pt-toolbar-row">
+        <div class="pt-toolbar-select">
+          <DsDropdown Label="الگو"
+                      Placeholder="@(templates.Count == 0 ? "هنوز الگویی ساخته نشده" : "یک الگو انتخاب کنید")"
+                      Items="templateDropdownItems"
+                      Value="@(selectedTemplateId?.ToString())"
+                      ValueChanged="OnTemplateSelected"
+                      Searchable="true"
+                      SearchPlaceholder="جستجوی نام الگو..." />
+        </div>
 
-    @if (selectedTemplateId.HasValue)
-    {
-      <DsButton Variant="danger" 
-                OnClick="@(() => showDeleteTemplateDialog = true)">
-        <i class="fas fa-trash me-2"></i>
-        حذف الگو
-      </DsButton>
-    }
-  </div>
-</div>
+        @if (Current is not null)
+        {
+          <div class="pt-toolbar-meta">
+            <span class="pt-status @(Current.IsActive ? "active" : "draft")">
+              <i class="fa-solid @(Current.IsActive ? "fa-circle-check" : "fa-pen-ruler")"></i>
+              @(Current.IsActive ? "فعال" : "پیش‌نویس")
+            </span>
+            <span class="pt-meta-text">@lines.Count خط</span>
+          </div>
+        }
 
-  <!-- دیالوگ ویرایش الگو -->
-@if (showEditTemplateDialog)
-{
-  <div class="modal-overlay" @onclick="@(() => showEditTemplateDialog = false)">
-    <div class="modal-dialog" @onclick:stopPropagation="true">
-      <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="fas fa-pen me-2"></i>
-          ویرایش الگو
-        </h5>
-        <button type="button" class="btn-close" @onclick="@(() => showEditTemplateDialog = false)">
-          <i class="fas fa-times"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <DsInput Label="نام الگو" 
-                 Value="@editTemplateName" 
-                 ValueChanged="@((value) => editTemplateName = value)"
-                 Placeholder="نام الگوی حسابداری را وارد کنید" />
-        <div class="mt-3">
-          <DsDropdown Label="دسته الگو"
-                      Placeholder="انتخاب دسته"
-                      Items="@templateCategoryItems"
-                      Value="@(editTemplateCategoryCode?.ToString())"
-                      ValueChanged="@HandleEditTemplateCategoryChange" />
+        <div class="pt-toolbar-actions">
+          @if (Current is not null)
+          {
+            @if (Current.IsActive)
+            {
+              <DsButton Variant="warn" Size="sm" Icon="fa-solid fa-pause" OnClick="() => ToggleActiveAsync(false)">غیرفعال‌سازی</DsButton>
+            }
+            else
+            {
+              <DsButton Variant="success" Size="sm" Icon="fa-solid fa-check" OnClick="() => ToggleActiveAsync(true)" Disabled="!CanActivate">فعال‌سازی</DsButton>
+            }
+            <DsButton Variant="secondary" Size="sm" Icon="fa-solid fa-pen" OnClick="OpenEditTemplateDialog">ویرایش اطلاعات</DsButton>
+            <DsButton Variant="danger" Size="sm" Icon="fa-solid fa-trash" OnClick="() => showDeleteTemplateConfirm = true">حذف</DsButton>
+          }
+          <DsButton Variant="primary" Size="sm" Icon="fa-solid fa-plus" OnClick="OpenNewTemplateDialog">الگوی جدید</DsButton>
         </div>
       </div>
-      <div class="modal-footer">
-        <DsButton Variant="secondary" 
-                  OnClick="@(() => { showEditTemplateDialog = false; })">
-          انصراف
-        </DsButton>
-        <DsButton Variant="primary" 
-                  Disabled="@(string.IsNullOrWhiteSpace(editTemplateName))"
-                  OnClick="@SaveEditTemplateAsync">
-          <i class="fas fa-check me-2"></i>
-          ذخیره تغییرات
-        </DsButton>
-      </div>
-    </div>
-  </div>
-}
+    </DsCard>
 
-<DsCard Title="انتخاب الگو" Class="mb-4">
-  <DsDropdown Label="الگوهای موجود"
-              Placeholder="الگو را انتخاب کنید"
-              Items="@templateDropdownItems"
-              Value="@selectedTemplateId?.ToString()"
-              ValueChanged="@HandleTemplateDropdownChange" />
-</DsCard>
-
-@if (selectedTemplateId.HasValue)
-{
-  <DsCard Title="@($"خطوط الگو: {DisplayTemplateName(selectedTemplateName)}")"
-          Subtitle="@($"{lines.Count} خط تعریف شده")"
-          Class="mb-4">
-    @if (lines.Any())
+    @if (templates.Count == 0)
     {
-      <div class="lines-list">
-        @foreach (var ln in lines.OrderBy(x => x.LineNo))
-        {
-          @if (editingLineId == ln.PostingTemplateLineId)
-          {
-            <!-- حالت ویرایش -->
-            <div class="line-item editing">
-              <div class="line-edit-form">
-                <div class="edit-row">
-                  <div class="edit-field">
-                    <label>شماره خط</label>
-                    <input type="number" @bind="editingLine.LineNo" min="1" />
-                  </div>
-                  <div class="edit-field">
-                    <label>حساب حسابداری</label>
-                    <DsHierarchicalAccountSelector 
-                      Placeholder="انتخاب حساب حسابداری..."
-                      SelectedAccount="@GetSelectedAccount(editingLine.AccountId)"
-                      SelectedAccountChanged="@((account) => OnAccountSelected(account))" />
-                  </div>
-                  <div class="edit-field">
-                    <label>سمت</label>
-                    <select @bind="editingLine.Side">
-                      <option value="1">بدهکار</option>
-                      <option value="2">بستانکار</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="edit-row">
-                  <div class="edit-field">
-                    <label>منبع مبلغ</label>
-                    <select @bind="editingLine.AmountSource">
-                      <option value="1">جمع کل</option>
-                      <option value="2">اصل</option>
-                      <option value="3">سود</option>
-                      <option value="4">کارمزد</option>
-                      <option value="5">مالیات</option>
-                      <option value="6">جریمه</option>
-                      <option value="7">کمیسیون</option>
-                      <option value="8">مبلغ ثابت</option>
-                    </select>
-                  </div>
-                  <div class="edit-field">
-                    <DsDropdown Label="حساب عملیاتی"
-                                Placeholder="انتخاب کنید (اختیاری)"
-                                Items="@BuildSubsidiaryDropdownItems(editingLine.AccountId)"
-                                Value="@(editingLine.OperationalAccountId?.ToString())"
-                                ValueChanged="HandleEditOperationalAccountChange"
-                                Searchable="true" />
-                  </div>
-                  @if (editingLine.AmountSource == 8)
-                  {
-                    <div class="edit-field">
-                      <label>مبلغ ثابت</label>
-                      <input type="number" @bind="editingLine.FixedAmount" />
-                    </div>
-                  }
-                </div>
-                <div class="edit-row">
-                  <div class="edit-field">
-                    <label>تخصیص به عضو خاص</label>
-                    <select @bind="editingMemberDimensionValue" @bind:after="OnEditingMemberDimensionChanged">
-                      <option value="false">خیر</option>
-                      <option value="true">بله</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="edit-actions">
-                  <button class="btn btn-success" @onclick="SaveEditLine" disabled="@(!IsValidEditLineConfiguration())">
-                    <i class="fas fa-check"></i> ذخیره
-                  </button>
-                  <button class="btn btn-secondary" @onclick="CancelEditLine">
-                    <i class="fas fa-times"></i> انصراف
-                  </button>
-                  @if (!string.IsNullOrEmpty(editLineValidationError))
-                  {
-                    <div class="validation-error mt-2">
-                      <i class="fa-solid fa-times-circle"></i>
-                      @editLineValidationError
-                    </div>
-                  }
-                </div>
-              </div>
-            </div>
-          }
-          else
-          {
-            <!-- حالت نمایش عادی -->
-            <div class="line-item @(expandedLineId == ln.PostingTemplateLineId ? "expanded" : "")">
-              <!-- هدر خط -->
-              <div class="line-header" @onclick="() => ToggleLineExpansion(ln.PostingTemplateLineId)">
-                <!-- ردیف اول: شماره خط در گوشه چپ، نام حساب در وسط، بج سمت در گوشه راست -->
-                <div class="header-row-first">
-                  <div class="line-number-badge">@ln.LineNo</div>
-                  <div class="account-name-full">@GetAccountDisplayName(ln.AccountId)</div>
-                  <div class="side-badge @(ln.Side == 1 ? "debit" : "credit")">
-                    @(ln.Side == 1 ? "بدهکار" : "بستانکار")
-                  </div>
-                </div>
-                <!-- ردیف دوم: 3 دکمه دایره‌ای در وسط -->
-                <div class="header-row-second">
-                  <div class="line-header-actions">
-                    <button class="btn-action-circle edit" @onclick:stopPropagation="true" @onclick="() => StartEditLine(ln)" title="ویرایش">
-                      <i class="fas fa-edit"></i>
-                    </button>
-                    <button class="btn-action-circle delete" @onclick:stopPropagation="true" @onclick="() => ConfirmDeleteLine(ln)" title="حذف">
-                      <i class="fas fa-trash"></i>
-                    </button>
-                    <button class="btn-action-circle expand" title="@(expandedLineId == ln.PostingTemplateLineId ? "بستن جزئیات" : "نمایش جزئیات")">
-                      <i class="fas fa-@(expandedLineId == ln.PostingTemplateLineId ? "chevron-up" : "chevron-down")"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-              
-              <!-- جزئیات کامل -->
-              @if (expandedLineId == ln.PostingTemplateLineId)
-              {
-                <div class="line-details">
-                  <div class="details-table">
-                    <div class="details-row">
-                      <div class="detail-label">شماره خط:</div>
-                      <div class="detail-value">@ln.LineNo</div>
-                    </div>
-                    <div class="details-row">
-                      <div class="detail-label">حساب حسابداری:</div>
-                      <div class="detail-value">@GetAccountDisplayName(ln.AccountId)</div>
-                    </div>
-                    <div class="details-row">
-                      <div class="detail-label">سمت:</div>
-                      <div class="detail-value">
-                        <span class="side-badge @(ln.Side == 1 ? "debit" : "credit")">
-                          @(ln.Side == 1 ? "بدهکار" : "بستانکار")
-                        </span>
-                      </div>
-                    </div>
-                    <div class="details-row">
-                      <div class="detail-label">منبع مبلغ:</div>
-                      <div class="detail-value">@GetAmountSourceText(ln.AmountSource)</div>
-                    </div>
-                    <div class="details-row">
-                      <div class="detail-label">حساب عملیاتی:</div>
-                      <div class="detail-value">
-                        @if (ln.OperationalAccountId.HasValue)
-                        {
-                          <span class="operational-account-badge">
-                            <i class="fa-solid fa-link"></i>
-                            @GetOperationalAccountDisplayName(ln.OperationalAccountId.Value)
-                          </span>
-                        }
-                        else
-                        {
-                          <span class="text-muted">تعریف نشده</span>
-                        }
-                      </div>
-                    </div>
-                    <div class="details-row">
-                      <div class="detail-label">تخصیص به عضو:</div>
-                      <div class="detail-value">
-                        <span class="@(ln.AllowMemberDimension ? "text-success" : "text-muted")">
-                          @(ln.AllowMemberDimension ? "بله" : "خیر")
-                        </span>
-                      </div>
-                    </div>
-                    @if (ln.FixedAmount.HasValue)
-                    {
-                      <div class="details-row">
-                        <div class="detail-label">مبلغ ثابت:</div>
-                        <div class="detail-value">
-                          <span class="amount-value">@ln.FixedAmount.Value.ToString("N0") ریال</span>
-                        </div>
-                      </div>
-                    }
-                  </div>
-                </div>
-              }
-            </div>
-          }
-        }
-      </div>
+      <DsCard Class="pt-empty-card">
+        <div class="pt-empty">
+          <i class="fa-solid fa-file-circle-plus"></i>
+          <h4>هنوز الگوی حسابداری ندارید</h4>
+          <p>با ساخت الگو، خطوط سند برای تراکنش‌ها به‌صورت خودکار تولید می‌شود.</p>
+          <DsButton Variant="primary" Icon="fa-solid fa-plus" OnClick="OpenNewTemplateDialog">ساخت اولین الگو</DsButton>
+        </div>
+      </DsCard>
+    }
+    else if (Current is null)
+    {
+      <DsCard Class="pt-empty-card">
+        <div class="pt-empty">
+          <i class="fa-solid fa-hand-pointer"></i>
+          <h4>یک الگو انتخاب کنید</h4>
+          <p>از فهرست بالا یک الگو انتخاب کنید تا خطوط، وضعیت و پیش‌نمایش آن را ببینید.</p>
+        </div>
+      </DsCard>
     }
     else
     {
-      <div class="empty-state">
-        <i class="fa-solid fa-list-ul"></i>
-        <h5>هیچ خطی تعریف نشده</h5>
-        <p>برای این الگو هنوز خطی تعریف نشده است. از بخش زیر خط جدید اضافه کنید.</p>
-      </div>
-    }
-  </DsCard>
+      <DsCard Title="وضعیت الگو"
+              Subtitle="@(Current.IsActive ? "فعال است و تغییرات روی اسناد بعدی اثر می‌گذارد" : "برای فعال‌سازی باید خطاهای زیر برطرف شوند")"
+              Class="pt-status-card">
+        <div class="pt-summary-grid">
+          <div class="pt-stat">
+            <span class="pt-stat-label">وضعیت</span>
+            <span class="pt-stat-value @(Current.IsActive ? "ok" : "draft")">@(Current.IsActive ? "فعال" : "پیش‌نویس")</span>
+          </div>
+          <div class="pt-stat">
+            <span class="pt-stat-label">خطوط</span>
+            <span class="pt-stat-value">@lines.Count</span>
+          </div>
+          <div class="pt-stat">
+            <span class="pt-stat-label">بدهکار / بستانکار</span>
+            <span class="pt-stat-value">@DebitLineCount / @CreditLineCount</span>
+          </div>
+          <div class="pt-stat">
+            <span class="pt-stat-label">دسته</span>
+            <span class="pt-stat-value">@CategoryName(Current.CategoryCode)</span>
+          </div>
+          <div class="pt-stat">
+            <span class="pt-stat-label">دامنه</span>
+            <span class="pt-stat-value">@ScopeName(Current)</span>
+          </div>
+        </div>
 
-  <DsCard Title="افزودن خط جدید" Class="mb-4">
-    <div class="add-line-section">
-      <div class="edit-row">
-        <div class="edit-field">
-          <label>شماره خط</label>
-          <input type="number" @bind="newLine.LineNo" min="1" />
+        <div class="pt-issues-block">
+          <span class="pt-block-title"><i class="fa-solid fa-shield-halved"></i> بررسی آماده‌بودن</span>
+          <ul class="pt-issues">
+            @foreach (var issue in Issues)
+            {
+              <li class="pt-issue @IssueClass(issue.Level)">
+                <i class="fa-solid @IssueIcon(issue.Level)"></i>
+                <span>@issue.Text</span>
+              </li>
+            }
+          </ul>
         </div>
-        <div class="edit-field">
-          <label>حساب حسابداری</label>
-          <DsHierarchicalAccountSelector 
-            Placeholder="انتخاب حساب حسابداری..."
-            SelectedAccount="@GetSelectedAccount(newLineAccountId)"
-            SelectedAccountChanged="@((account) => OnNewLineAccountSelected(account))" />
-        </div>
-      </div>
-      <div class="edit-row">
-        <div class="edit-field">
-          <DsDropdown Label="حساب عملیاتی"
-                      Placeholder="انتخاب کنید (اختیاری)"
-                      Items="@BuildSubsidiaryDropdownItems(newLineAccountId)"
-                      Value="@(newLineOperationalAccountId?.ToString())"
-                      ValueChanged="HandleNewOperationalAccountChange"
-                      Searchable="true" />
-        </div>
-        <div class="edit-field">
-          <label>سمت</label>
-          <select @bind="newLine.Side">
-            <option value="1">بدهکار</option>
-            <option value="2">بستانکار</option>
-          </select>
-        </div>
-      </div>
-      <div class="edit-row">
-        <div class="edit-field">
-          <label>منبع مبلغ</label>
-          <select @bind="newLine.AmountSource" @bind:after="OnAmountSourceChanged">
-            <option value="1">جمع کل</option>
-            <option value="2">اصل</option>
-            <option value="3">سود</option>
-            <option value="4">کارمزد</option>
-            <option value="5">مالیات</option>
-            <option value="6">جریمه</option>
-            <option value="7">کمیسیون</option>
-            <option value="8">مبلغ ثابت</option>
-          </select>
-          @if (!string.IsNullOrEmpty(amountSourceWarning))
-          {
-            <div class="validation-warning mt-2 @(amountSourceWarning.StartsWith("❌") ? "error" : amountSourceWarning.StartsWith("✅") ? "success" : "")">
-              <i class="fa-solid fa-@(amountSourceWarning.StartsWith("❌") ? "times-circle" : amountSourceWarning.StartsWith("✅") ? "check-circle" : "exclamation-triangle")"></i>
-              @amountSourceWarning
-            </div>
-          }
-        </div>
-        <div class="edit-field">
-          <label>مبلغ ثابت</label>
-          <input type="number" @bind="newLine.FixedAmount" />
-        </div>
-      </div>
-      <div class="edit-row">
-        <div class="edit-field">
-          <label>تخصیص به عضو خاص</label>
-          <select @bind="newMemberDimensionValue" @bind:after="OnNewMemberDimensionChanged">
-            <option value="false">خیر</option>
-            <option value="true">بله</option>
-          </select>
-        </div>
-      </div>
-      <div class="edit-actions">
-        <button class="btn-add-line" @onclick="AddLine" disabled="@(newLine.LineNo <= 0 || !newLineAccountId.HasValue || !IsValidLineConfiguration())">
-          <i class="fas fa-plus"></i> افزودن خط
-        </button>
-        @if (!string.IsNullOrEmpty(editAmountSourceWarning))
+      </DsCard>
+
+      <DsCard Title="خطوط الگو"
+              Subtitle="@($"{lines.Count} خط · {DebitLineCount} بدهکار · {CreditLineCount} بستانکار")"
+              Class="pt-lines-card">
+        <HeaderActions>
+          <DsButton Variant="primary" Size="sm" Icon="fa-solid fa-plus" OnClick="BeginAddLine" Disabled="editorOpen">افزودن خط</DsButton>
+        </HeaderActions>
+
+        <ChildContent>
+        @{
+          var ordered = OrderedLines;
+        }
+
+        @if (ordered.Count == 0 && !editorOpen)
         {
-          <div class="validation-warning mt-2 @(editAmountSourceWarning.StartsWith("❌") ? "error" : editAmountSourceWarning.StartsWith("✅") ? "success" : "")">
-            <i class="fa-solid fa-@(editAmountSourceWarning.StartsWith("❌") ? "times-circle" : editAmountSourceWarning.StartsWith("✅") ? "check-circle" : "exclamation-triangle")"></i>
-            @editAmountSourceWarning
+          <div class="pt-empty pt-empty-sm">
+            <i class="fa-solid fa-list-ul"></i>
+            <h4>هیچ خطی تعریف نشده است</h4>
+            <p>هر الگو باید حداقل یک خط بدهکار و یک خط بستانکار داشته باشد.</p>
+            <DsButton Variant="primary" Size="sm" Icon="fa-solid fa-plus" OnClick="BeginAddLine">افزودن اولین خط</DsButton>
+          </div>
+        }
+
+        @if (ordered.Count > 0)
+        {
+          <div class="pt-lines">
+            <div class="pt-lines-head">
+              <span class="pt-col-no">#</span>
+              <span>حساب</span>
+              <span>سمت</span>
+              <span>منبع مبلغ</span>
+              <span>جزئیات ثبت</span>
+              <span class="pt-col-actions">عملیات</span>
+            </div>
+            @for (var i = 0; i < ordered.Count; i++)
+            {
+              var ln = ordered[i];
+              var index = i;
+              <div class="pt-line @(ln.Side == 1 ? "debit" : "credit") @(IsEditing(ln) ? "editing" : "")">
+                <span class="pt-line-no">@ln.LineNo</span>
+
+                <div class="pt-line-account">
+                  <span class="pt-code">@GetAccountCode(ln.AccountId)</span>
+                  <span class="pt-name">@GetAccountName(ln.AccountId)</span>
+                  <span class="pt-level">@GetAccountLevel(ln.AccountId)</span>
+                </div>
+
+                <span class="pt-side-chip @(ln.Side == 1 ? "debit" : "credit")">@(ln.Side == 1 ? "بدهکار" : "بستانکار")</span>
+
+                <div class="pt-line-source">
+                  <span class="pt-source-name">@SourceName(ln.AmountSource)</span>
+                </div>
+
+                <div class="pt-line-details">
+                  @if (!string.IsNullOrWhiteSpace(ln.Description))
+                  {
+                    <span class="pt-tag pt-desc" title="@ln.Description">
+                      <i class="fa-solid fa-align-right"></i>
+                      @ln.Description
+                    </span>
+                  }
+                  @if (ln.SubsidiaryAccountId.HasValue)
+                  {
+                    <span class="pt-tag pt-subsidiary" title="@GetSubsidiaryTitle(ln.SubsidiaryAccountId.Value)">
+                      <i class="fa-solid fa-sitemap"></i>
+                      @GetSubsidiaryTitle(ln.SubsidiaryAccountId.Value)
+                    </span>
+                  }
+                  @if (ln.OperationalAccountId.HasValue)
+                  {
+                    <span class="pt-tag pt-bank" title="حساب بانکی/صندوق">
+                      <i class="fa-solid fa-building-columns"></i>
+                      @GetBankTitle(ln.OperationalAccountId.Value)
+                    </span>
+                  }
+                  @if (ln.AllowMemberDimension)
+                  {
+                    <span class="pt-tag pt-member">
+                      <i class="fa-solid fa-user"></i>
+                      تفضیلی عضو
+                    </span>
+                  }
+                  @if (!ln.SubsidiaryAccountId.HasValue && !ln.OperationalAccountId.HasValue && !ln.AllowMemberDimension && string.IsNullOrWhiteSpace(ln.Description))
+                  {
+                    <span class="pt-muted">—</span>
+                  }
+                </div>
+
+                <div class="pt-line-actions">
+                  <button type="button" class="pt-icon-btn" title="انتقال به بالا" disabled="@(index == 0 || editorOpen)" @onclick="() => MoveLineAsync(ln, -1)">
+                    <i class="fa-solid fa-arrow-up"></i>
+                  </button>
+                  <button type="button" class="pt-icon-btn" title="انتقال به پایین" disabled="@(index == ordered.Count - 1 || editorOpen)" @onclick="() => MoveLineAsync(ln, 1)">
+                    <i class="fa-solid fa-arrow-down"></i>
+                  </button>
+                  <button type="button" class="pt-icon-btn" title="ویرایش خط" @onclick="() => BeginEditLine(ln)">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                  <button type="button" class="pt-icon-btn danger" title="حذف خط" @onclick="() => AskDeleteLine(ln)">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+        </ChildContent>
+      </DsCard>
+
+      @if (lines.Count > 0)
+      {
+        <DsCard Title="پیش‌نمایش مبلغ و تعادل" Subtitle="مبالغ نمونه را وارد کنید تا رفتار خطوط را قبل از فعال‌سازی ببینید" Class="pt-preview-card">
+          <div class="pt-preview">
+            @if (UsedSources.Count > 0)
+            {
+              <div class="pt-preview-inputs">
+                @foreach (var source in UsedSources)
+                {
+                  var src = source;
+                  <DsMoneyInput Label="@SourceName(src)"
+                                Value="@GetPreviewText(src)"
+                                ValueChanged="@(value => SetPreviewText(src, value))"
+                                Placeholder="0"
+                                HelperText="@SourceHint(src)" />
+                }
+              </div>
+            }
+            else
+            {
+              <div class="pt-note pt-note-info">
+                <i class="fa-solid fa-circle-info"></i>
+                همه خطوط از مبلغ ثابت استفاده می‌کنند و ورودی نمونه لازم نیست.
+              </div>
+            }
+
+            <div class="pt-preview-result">
+              <div class="pt-preview-scroll">
+                <div class="pt-preview-table">
+                  <div class="pt-preview-row head">
+                    <span>#</span>
+                    <span>حساب</span>
+                    <span>شرح</span>
+                    <span class="num">بدهکار</span>
+                    <span class="num">بستانکار</span>
+                  </div>
+                  @foreach (var row in PreviewRows)
+                  {
+                    <div class="pt-preview-row @(row.Amount == 0 ? "zero" : "")">
+                      <span>@row.LineNo</span>
+                      <span class="pt-preview-account">@row.Account</span>
+                      <span class="pt-preview-label">@row.Label</span>
+                      <span class="num">@(row.Debit > 0 ? FormatAmount(row.Debit) : "—")</span>
+                      <span class="num">@(row.Credit > 0 ? FormatAmount(row.Credit) : "—")</span>
+                    </div>
+                  }
+                  <div class="pt-preview-row total">
+                    <span></span>
+                    <span></span>
+                    <span>جمع</span>
+                    <span class="num">@FormatAmount(PreviewDebit)</span>
+                    <span class="num">@FormatAmount(PreviewCredit)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-balance @(PreviewHasAmounts ? (PreviewBalanced ? "ok" : "bad") : "idle")">
+                @if (!PreviewHasAmounts)
+                {
+                  <i class="fa-solid fa-circle-info"></i>
+                  <span>برای بررسی تعادل، مبلغ نمونه را وارد کنید.</span>
+                }
+                else if (PreviewBalanced)
+                {
+                  <i class="fa-solid fa-circle-check"></i>
+                  <span>سند متعادل است</span>
+                }
+                else
+                {
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                  <span>اختلاف: @FormatAmount(Math.Abs(PreviewDebit - PreviewCredit)) ریال</span>
+                }
+              </div>
+            </div>
+          </div>
+        </DsCard>
+      }
+    }
+  }
+</div>
+
+@if (showTemplateDialog)
+{
+  <div class="pt-modal-overlay" @onclick="CloseTemplateDialog">
+    <div class="pt-modal" @onclick:stopPropagation="true">
+      <div class="pt-modal-head">
+        <div class="pt-modal-title">
+          <i class="fa-solid @(editingTemplateMeta ? "fa-pen" : "fa-plus")"></i>
+          @(editingTemplateMeta ? "ویرایش اطلاعات الگو" : "الگوی جدید")
+        </div>
+        <button type="button" class="pt-icon-btn" title="بستن" @onclick="CloseTemplateDialog">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="pt-modal-body">
+        <DsInput Label="نام الگو"
+                 Required="true"
+                 Value="@templateNameInput"
+                 ValueChanged="@(value => templateNameInput = value)"
+                 Placeholder="مثلاً واریز نقدی سپرده عضو"
+                 HelperText="نام باید یکتا باشد" />
+
+        <DsDropdown Label="دسته (اختیاری)"
+                    Items="templateCategoryItems"
+                    Placeholder="بدون دسته"
+                    Value="@(templateCategoryInput?.ToString())"
+                    ValueChanged="OnTemplateCategoryChanged"
+                    HelperText="فقط برای گروه‌بندی الگوها در فهرست" />
+
+        <DsDropdown Label="دامنه الگو"
+                    Items="templateScopeItems"
+                    Placeholder="تشخیص خودکار"
+                    Value="@(templateScopeInput?.ToString())"
+                    ValueChanged="OnTemplateScopeChanged"
+                    HelperText="مشخص می‌کند الگو در فرم صدور سند در بخش اعضایی یا عمومی پیشنهاد شود؛ خالی = تشخیص خودکار از روی خطوط" />
+
+        @if (!editingTemplateMeta)
+        {
+          <div class="pt-note pt-note-info">
+            <i class="fa-solid fa-circle-info"></i>
+            الگوی جدید به‌صورت «پیش‌نویس» ساخته می‌شود. پس از تعریف خطوط و رفع خطاها، آن را فعال کنید.
           </div>
         }
       </div>
+
+      <div class="pt-modal-foot">
+        <DsButton Variant="secondary" OnClick="CloseTemplateDialog">انصراف</DsButton>
+        <DsButton Variant="primary" Icon="fa-solid fa-check" OnClick="SaveTemplateAsync" Disabled="string.IsNullOrWhiteSpace(templateNameInput) || saving">
+          @(editingTemplateMeta ? "ذخیره تغییرات" : "ساخت پیش‌نویس")
+        </DsButton>
+      </div>
     </div>
-  </DsCard>
+  </div>
 }
 
-<!-- Confirm delete line -->
-<DsConfirm 
-    Show="@showDeleteLineConfirm"
-    Variant="danger"
-    Title="حذف خط الگو"
-    Message="@($"آیا از حذف خط {pendingDeleteLineNo} مطمئن هستید؟")"
-    OnConfirm="DeleteLineConfirmed"
-    OnCancel="() => showDeleteLineConfirm = false" />
+@if (editorOpen)
+{
+  <div class="pt-modal-overlay" @onclick="CancelEditor">
+    <div class="pt-modal pt-editor-modal" @onclick:stopPropagation="true">
+      <div class="pt-modal-head">
+        <div class="pt-modal-title">
+          <i class="fa-solid @(editingLineId.HasValue ? "fa-pen" : "fa-plus")"></i>
+          @(editingLineId.HasValue ? $"ویرایش خط {formLine.LineNo}" : "افزودن خط جدید")
+        </div>
+        <button type="button" class="pt-icon-btn" title="بستن" @onclick="CancelEditor">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
 
-<!-- Confirm delete template -->
-<DsConfirm 
-    Show="@showDeleteTemplateDialog"
-    Variant="danger"
-    Title="حذف الگو"
-    Message="آیا از حذف کامل این الگو و تمام خطوط آن مطمئن هستید؟"
-    OnConfirm="DeleteTemplateWithCheck"
-    OnCancel="() => showDeleteTemplateDialog = false" />
+      <div class="pt-modal-body pt-editor-body">
+        <div class="pt-editor-grid">
+          <div class="pt-field pt-span-2">
+            <DsDropdown Label="حساب دفتر کل (معین)"
+                        Placeholder="انتخاب حساب معین"
+                        Items="accountDropdownItems"
+                        Value="@(formLine.AccountId > 0 ? formLine.AccountId.ToString() : null)"
+                        ValueChanged="OnFormAccountChanged"
+                        Searchable="true"
+                        SearchPlaceholder="کد یا نام حساب..."
+                        HelperText="حساب معین (سطح ۳) که خط سند به آن ثبت می‌شود" />
+          </div>
+
+          <div class="pt-field">
+            <span class="pt-field-label">سمت خط</span>
+            <div class="pt-segmented">
+              <button type="button" class="@(formLine.Side == 1 ? "active debit" : "")" @onclick="() => formLine.Side = 1">بدهکار</button>
+              <button type="button" class="@(formLine.Side == 2 ? "active credit" : "")" @onclick="() => formLine.Side = 2">بستانکار</button>
+            </div>
+          </div>
+
+          <div class="pt-field">
+            <DsDropdown Label="منبع مبلغ"
+                        Items="amountSourceItems"
+                        Value="@formLine.AmountSource.ToString()"
+                        ValueChanged="OnFormSourceChanged"
+                        HelperText="@SourceHint(formLine.AmountSource)" />
+          </div>
+
+          <div class="pt-field pt-span-2">
+            <DsDropdown Label="حساب تفصیلی (اختیاری)"
+                        Placeholder="@(formLine.AccountId <= 0 ? "ابتدا حساب معین را انتخاب کنید" : "بدون تفصیلی")"
+                        Items="subsidiaryDropdownItems"
+                        Value="@(formLine.SubsidiaryAccountId?.ToString())"
+                        ValueChanged="OnFormSubsidiaryChanged"
+                        Searchable="true"
+                        SearchPlaceholder="کد یا نام تفصیلی..."
+                        Disabled="formLine.AccountId <= 0 || formLine.AllowMemberDimension"
+                        HelperText="@SubsidiaryHint" />
+          </div>
+
+          <div class="pt-field pt-span-2">
+            <DsToggle Label="تفضیلی عضو"
+                      Description="با فعال بودن، سند به حساب تفضیلی همان عضو ثبت می‌شود و حساب بانکی نادیده گرفته می‌شود."
+                      Value="formLine.AllowMemberDimension"
+                      ValueChanged="OnMemberDimensionChanged" />
+          </div>
+
+          <div class="pt-field pt-span-2">
+            <DsInput Label="شرح خط سند (اختیاری)"
+                     Value="@formLine.Description"
+                     ValueChanged="@(value => formLine.Description = value)"
+                     Placeholder="مثلاً واریز قسط وام مهر ۱۴۰۴"
+                     HelperText="اگر خالی باشد، هنگام صدور سند شرح خودکار برای این خط نوشته می‌شود."
+                     maxlength="300" />
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-modal-foot">
+        <DsButton Variant="ghost" OnClick="CancelEditor">انصراف</DsButton>
+        <DsButton Variant="primary" Icon="fa-solid fa-check" OnClick="SaveLineAsync" Disabled="!CanSaveForm || saving">ذخیره خط</DsButton>
+      </div>
+    </div>
+  </div>
+}
+
+<DsConfirm Show="@showDeleteTemplateConfirm"
+           Variant="danger"
+           Title="حذف الگو"
+           Message="@DeleteTemplateMessage"
+           ConfirmText="حذف قطعی"
+           OnConfirm="DeleteTemplateAsync"
+           OnCancel="() => showDeleteTemplateConfirm = false" />
+
+<DsConfirm Show="@showDeleteLineConfirm"
+           Variant="danger"
+           Title="حذف خط"
+           Message="@DeleteLineMessage"
+           ConfirmText="حذف خط"
+           OnConfirm="DeleteLineConfirmedAsync"
+           OnCancel="() => showDeleteLineConfirm = false" />
+
+<DsFabNavigation @bind-IsOpen="fabMenuOpen" />
 
 @code {
-  private List<MiniBank.Web.Models.PostingTemplate> templates = new();
-  private List<MiniBank.Web.Models.PostingTemplateLine> lines = new();
-  private List<(long AccountId, string Code, string Name, byte AccountType)> accounts = new();
-  private List<MiniBank.Web.Models.Account> allAccountsWithHierarchy = new();
-  private List<MiniBank.Web.Models.BankAccount> bankAccounts = new();
+  private enum IssueLevel { Error, Warning, Info, Success }
+
+  private sealed record Issue(IssueLevel Level, string Text);
+
+  private sealed record PreviewRow(int LineNo, string Account, string Label, decimal Amount, decimal Debit, decimal Credit);
+
+  private List<PostingTemplate> templates = new();
+  private List<PostingTemplateLine> lines = new();
+  private List<Account> allAccounts = new();
+  private List<BankAccount> bankAccounts = new();
+  private readonly Dictionary<long, (long AccountId, string Code, string Name, bool IsActive)> inactiveAccounts = new();
+
+  private List<DsDropdownItem> templateDropdownItems = new();
+  private List<DsDropdownItem> accountDropdownItems = new();
+  private List<DsDropdownItem> subsidiaryDropdownItems = new();
+
+  // کدهای ۱ و ۲ معنای عملیاتی دارند (۱ = سپرده، ۲ = وام) و در تخصیص رسید استفاده می‌شوند؛
+  // دسته‌های تازه با کدهای ۷ به بعد اضافه شده‌اند تا رفتار الگوهای ذخیره‌شده تغییر نکند.
+  private readonly List<DsDropdownItem> templateCategoryItems = new()
+  {
+    new() { Value = "1", Text = "سپرده عضویت" },
+    new() { Value = "2", Text = "قسط وام" },
+    new() { Value = "3", Text = "سود سپرده" },
+    new() { Value = "4", Text = "جریمه" },
+    new() { Value = "5", Text = "کارمزد" },
+    new() { Value = "7", Text = "ثبت درآمدها" },
+    new() { Value = "8", Text = "ثبت هزینه‌ها" },
+    new() { Value = "9", Text = "استرداد اصل و سود سپرده" },
+    new() { Value = "10", Text = "انتقال درون خانواری" },
+    new() { Value = "11", Text = "اختصاص جایزه خوش‌حسابی" },
+    new() { Value = "12", Text = "برداشت قسط از وام گیرنده / ضامن" },
+    new() { Value = "13", Text = "برداشت کارمزد وام" },
+    new() { Value = "14", Text = "برداشت جریمه تاخیر" },
+    new() { Value = "6", Text = "سایر" }
+  };
+
+  // دامنه تعیین می‌کند الگو در فرم صدور سند در بخش اعضایی یا عمومی پیشنهاد شود؛
+  // خالی گذاشتن یعنی تشخیص خودکار از روی خطوط الگو.
+  private readonly List<DsDropdownItem> templateScopeItems = new()
+  {
+    new() { Value = "1", Text = "اعضایی" },
+    new() { Value = "2", Text = "عمومی" }
+  };
+
+  // کدهای منبع مبلغ در سرویس‌های ثبت سند هم تفسیر می‌شوند:
+  // 2/3/6 مخصوص تخصیص وام و 9/10 مخصوص تخصیص سپرده‌اند.
+  private readonly List<DsDropdownItem> amountSourceItems = new()
+  {
+    new() { Value = "9", Text = "اصل سپرده" },
+    new() { Value = "10", Text = "سود سپرده" },
+    new() { Value = "2", Text = "اصل وام" },
+    new() { Value = "3", Text = "سود وام" },
+    new() { Value = "6", Text = "جریمه تاخیر قسط" },
+    new() { Value = "1", Text = "مبلغ کل" }
+  };
 
   private int? selectedTemplateId;
-  private string? selectedTemplateName;
-  private string newTemplateName = string.Empty;
-  private byte? newTemplateCategoryCode = null;
+  private bool loading = true;
+  private bool saving;
 
-  private MiniBank.Web.Models.PostingTemplateLine newLine = new MiniBank.Web.Models.PostingTemplateLine { Side = 2, AmountSource = 1, AllowMemberDimension = false };
-  private long? newLineAccountId;
-  private long? newLineOperationalAccountId;
-  private int? expandedLineId = null;
-  private string? lineNoError;
-  private int? editingLineId = null;
-  private MiniBank.Web.Models.PostingTemplateLine editingLine = new();
-  private bool showNewTemplateDialog = false;
-  private bool showDeleteTemplateDialog = false;
-  private bool showDeleteLineConfirm = false;
-  private int? pendingDeleteLineId = null;
-  private int? pendingDeleteLineNo = null;
-  private bool showEditTemplateDialog = false;
-  private string editTemplateName = string.Empty;
-  private byte? editTemplateCategoryCode = null;
+  private bool editorOpen;
+  private int? editingLineId;
+  private PostingTemplateLine formLine = new();
 
-  // String values for dropdown binding
-  private string editingMemberDimensionValue = "false";
-  private string newMemberDimensionValue = "false";
-  
-  // Validation warnings
-  private string? amountSourceWarning;
-  private string? editAmountSourceWarning;
-  private string? lineValidationError;
-  private string? editLineValidationError;
+  private bool showTemplateDialog;
+  private bool editingTemplateMeta;
+  private string templateNameInput = string.Empty;
+  private byte? templateCategoryInput;
+  private byte? templateScopeInput;
 
-  // Dropdown items
-  private List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> templateDropdownItems = new();
-  private List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> templateCategoryItems = new();
-  private List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> accountDropdownItems = new();
-  private List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> bankAccountDropdownItems = new();
-  private List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> sideDropdownItems = new()
-  {
-    new() { Value = "1", Text = "بدهکار" },
-    new() { Value = "2", Text = "بستانکار" }
-  };
-  private List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> amountSourceDropdownItems = new()
-  {
-    new() { Value = "1", Text = "جمع کل" },
-    new() { Value = "2", Text = "اصل" },
-    new() { Value = "3", Text = "سود" },
-    new() { Value = "4", Text = "جریمه" },
-    new() { Value = "5", Text = "مالیات" },
-    new() { Value = "6", Text = "کارمزد" },
-    new() { Value = "7", Text = "کمیسیون" },
-    new() { Value = "8", Text = "مبلغ ثابت" }
-  };
-  private List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> memberDimensionDropdownItems = new()
-  {
-    new() { Value = "false", Text = "خیر" },
-    new() { Value = "true", Text = "بله" }
-  };
+  private bool showDeleteTemplateConfirm;
+  private bool showDeleteLineConfirm;
+  private PostingTemplateLine? pendingDeleteLine;
+
+  private readonly Dictionary<byte, string> previewTexts = new();
+
+  private bool fabMenuOpen;
+
+  private PostingTemplate? Current => selectedTemplateId.HasValue
+    ? templates.FirstOrDefault(t => t.PostingTemplateId == selectedTemplateId.Value)
+    : null;
+
+  private List<PostingTemplateLine> OrderedLines => lines
+    .OrderBy(l => l.LineNo)
+    .ThenBy(l => l.PostingTemplateLineId)
+    .ToList();
+
+  private int DebitLineCount => lines.Count(l => l.Side == 1);
+  private int CreditLineCount => lines.Count(l => l.Side == 2);
+
+  private List<byte> UsedSources => lines
+    .Select(l => l.AmountSource)
+    .Where(s => s != 8)
+    .Distinct()
+    .OrderBy(s => s)
+    .ToList();
 
   protected override async Task OnInitializedAsync()
   {
-    BuildCategoryItems();
-    await LoadPostingTemplates();
+    await ReloadAllAsync();
   }
 
-  private async Task LoadPostingTemplates()
+  private async Task ReloadAllAsync()
   {
-    templates = (await PTRepo.GetAllAsync(onlyActive: false)).ToList();
-    accounts = (await AccountsRepo.GetAllAsync()).ToList();
-    allAccountsWithHierarchy = (await AccountsRepo.GetAllWithHierarchyAsync()).ToList();
-    
-    // Load bank accounts
-    var bankAccountsList = await BankAccountService.GetAsync(null, null, 1000);
-    bankAccounts = bankAccountsList.ToList();
-    
-    // Populate dropdown items
-    templateDropdownItems = templates.Select(t => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem
-    {
-      Value = t.PostingTemplateId.ToString(),
-      Text = DisplayTemplateName(t.TemplateName)
-    }).ToList();
-    
-    accountDropdownItems = accounts.Select(a => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem
-    {
-      Value = a.AccountId.ToString(),
-      Text = $"{a.Code} - {a.Name}"
-    }).ToList();
-    
-    bankAccountDropdownItems = bankAccounts.Where(ba => ba.IsActive).Select(ba => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem
-    {
-      Value = ba.AccountId.ToString(),
-      Text = ba.DisplayTitle
-    }).ToList();
-  }
-
-  private MiniBank.Web.Models.Account? GetSelectedAccount(long? accountId)
-  {
-    if (accountId == null) return null;
-    return allAccountsWithHierarchy.FirstOrDefault(a => a.AccountId == accountId);
-  }
-
-  private void OnAccountSelected(MiniBank.Web.Models.Account? account)
-  {
-    editingLine.AccountId = account?.AccountId ?? 0;
-  }
-
-  private void OnNewLineAccountSelected(MiniBank.Web.Models.Account? account)
-  {
-    newLineAccountId = account?.AccountId;
-  }
-
-  private void AddNewTemplate()
-  {
-    showNewTemplateDialog = true;
-  }
-
-  private async Task CreateTemplate()
-  {
+    loading = true;
     try
     {
-      var id = await PTRepo.CreateAsync(newTemplateName.Trim(), newTemplateCategoryCode);
       templates = (await PTRepo.GetAllAsync(onlyActive: false)).ToList();
-      selectedTemplateId = id;
-      newTemplateName = string.Empty;
-      newTemplateCategoryCode = null;
-      // بارگذاری مجدد dropdown ها
-      templateDropdownItems = templates.Select(t => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem 
-      { 
-        Value = t.PostingTemplateId.ToString(), 
-        Text = t.TemplateName 
-      }).ToList();
-      Toast.Success("الگو ایجاد شد");
-    }
-    catch (Exception ex)
-    {
-      Toast.Error($"خطا در ایجاد الگو: {ex.Message}");
-    }
-  }
+      allAccounts = (await AccountsRepo.GetAllWithHierarchyAsync()).ToList();
+      bankAccounts = (await BankAccountService.GetAsync(null, null, 1000)).ToList();
 
-  private void HandleNewTemplateCategoryChange(string? value)
-  {
-    if (byte.TryParse(value, out var b)) newTemplateCategoryCode = b; else newTemplateCategoryCode = null;
-  }
-
-  private void HandleEditTemplateCategoryChange(string? value)
-  {
-    if (byte.TryParse(value, out var b)) editTemplateCategoryCode = b; else editTemplateCategoryCode = null;
-  }
-
-  private async Task CreateTemplateFromDialog()
-  {
-    if (string.IsNullOrWhiteSpace(newTemplateName)) return;
-    try
-    {
-      var id = await PTRepo.CreateAsync(newTemplateName, newTemplateCategoryCode);
-      templates = (await PTRepo.GetAllAsync(onlyActive: false)).ToList();
-      showNewTemplateDialog = false;
-      newTemplateName = string.Empty;
-      newTemplateCategoryCode = null;
-      // بارگذاری مجدد dropdown ها
-      templateDropdownItems = templates.Select(t => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem 
-      { 
-        Value = t.PostingTemplateId.ToString(), 
-        Text = t.TemplateName 
-      }).ToList();
-      Toast.Success("الگو ایجاد شد");
-    }
-    catch (Exception ex)
-    {
-      Toast.Error($"خطا در ایجاد الگو: {ex.Message}");
-    }
-  }
-
-  private async Task DeleteTemplate()
-  {
-    if (!selectedTemplateId.HasValue) return;
-    try
-    {
-      var success = await PTRepo.DeleteTemplateAsync(selectedTemplateId.Value);
-      if (success)
-      {
-        templates = (await PTRepo.GetAllAsync(onlyActive: false)).ToList();
-        templateDropdownItems = templates.Select(t => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem 
-        { 
-          Value = t.PostingTemplateId.ToString(), 
-          Text = t.TemplateName 
-        }).ToList();
-        
+      if (selectedTemplateId.HasValue && templates.All(t => t.PostingTemplateId != selectedTemplateId.Value))
         selectedTemplateId = null;
-        selectedTemplateName = null;
-        lines.Clear();
-        showDeleteTemplateDialog = false;
-        Toast.Success("الگو و تمام خطوط آن حذف شد");
-      }
-      else
-      {
-        Toast.Error("حذف الگو ناموفق بود");
-      }
+
+      if (!selectedTemplateId.HasValue && templates.Count > 0)
+        selectedTemplateId = templates[0].PostingTemplateId;
+
+      RebuildTemplateItems();
+      await LoadLinesAsync(resetPreview: true);
     }
     catch (Exception ex)
     {
-      Toast.Error($"خطا در حذف الگو: {ex.Message}");
+      Toast.Error($"خطا در بارگذاری الگوها: {ex.Message}");
+    }
+    finally
+    {
+      loading = false;
     }
   }
 
-  private async Task DeleteTemplateWithCheck()
+  private void RebuildTemplateItems()
   {
-    if (!selectedTemplateId.HasValue)
-    {
-      showDeleteTemplateDialog = false;
-      return;
-    }
-    try
-    {
-      var inUse = await PTRepo.IsTemplateUsedAsync(selectedTemplateId.Value);
-      if (inUse)
-      {
-        showDeleteTemplateDialog = false;
-        Toast.Error("این الگو در نوع(های) تراکنش استفاده شده و قابل حذف نیست.");
-        return;
-      }
-      await DeleteTemplate();
-    }
-    catch (Exception ex)
-    {
-      showDeleteTemplateDialog = false;
-      Toast.Error($"خطا در بررسی استفاده الگو: {ex.Message}");
-    }
-  }
-
-  // Build static category dropdown items (coded list; values stored to DB)
-  private void BuildCategoryItems()
-  {
-    templateCategoryItems = new List<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem>
-    {
-      new() { Value = "1", Text = "پرداخت‌ها" },
-      new() { Value = "2", Text = "برداشت‌ها" },
-      new() { Value = "3", Text = "واریز‌ها" },
-      new() { Value = "4", Text = "تسویه‌ها" },
-      new() { Value = "5", Text = "کارمزدها" },
-      new() { Value = "6", Text = "سایر" }
-    };
-  }
-
-  // Open edit dialog with current template values
-  private void OpenEditTemplateDialog()
-  {
-    if (!selectedTemplateId.HasValue) return;
-    var current = templates.FirstOrDefault(x => x.PostingTemplateId == selectedTemplateId);
-    editTemplateName = current?.TemplateName ?? string.Empty;
-    editTemplateCategoryCode = current?.CategoryCode;
-    showEditTemplateDialog = true;
-  }
-
-  // Save template name/category changes
-  private async Task SaveEditTemplateAsync()
-  {
-    if (!selectedTemplateId.HasValue) return;
-    try
-    {
-      await PTRepo.UpdateTemplateAsync(selectedTemplateId.Value, editTemplateName.Trim(), editTemplateCategoryCode);
-      templates = (await PTRepo.GetAllAsync(onlyActive: false)).ToList();
-      templateDropdownItems = templates.Select(t => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem
+    templateDropdownItems = templates
+      .Select(t => new DsDropdownItem
       {
         Value = t.PostingTemplateId.ToString(),
-        Text = t.TemplateName
-      }).ToList();
-      selectedTemplateName = editTemplateName;
-      showEditTemplateDialog = false;
-      Toast.Success("الگو به‌روزرسانی شد");
-    }
-    catch (Exception ex)
-    {
-      Toast.Error($"خطا در به‌روزرسانی الگو: {ex.Message}");
-    }
+        Text = t.IsActive ? t.TemplateName : $"{t.TemplateName} (پیش‌نویس)"
+      })
+      .ToList();
   }
 
-  private async Task HandleTemplateDropdownChange(string? value)
+  private async Task LoadLinesAsync(bool resetPreview = false)
   {
-    selectedTemplateId = null;
-    selectedTemplateName = null;
-    if (int.TryParse(value, out var id))
-      selectedTemplateId = id;
+    lines.Clear();
+    if (selectedTemplateId.HasValue)
+      lines = (await PTRepo.GetLinesAsync(selectedTemplateId.Value)).ToList();
 
-    var current = templates.FirstOrDefault(x => x.PostingTemplateId == selectedTemplateId);
-    selectedTemplateName = current?.TemplateName;
-    editTemplateName = current?.TemplateName ?? string.Empty;
-    editTemplateCategoryCode = current?.CategoryCode;
-
-    await LoadLines();
-  }
-
-  private void HandleAccountDropdownChange(string? value)
-  {
-    if (long.TryParse(value, out var accountId))
-      newLineAccountId = accountId;
-    else
-      newLineAccountId = null;
-  }
-
-  private void HandleOperationalAccountDropdownChange(string? value)
-  {
-    if (long.TryParse(value, out var accountId))
-      newLineOperationalAccountId = accountId;
-    else
-      newLineOperationalAccountId = null;
-  }
-
-  private void ToggleLineExpansion(int lineId)
-  {
-    expandedLineId = expandedLineId == lineId ? null : lineId;
-  }
-
-  private void StartEditLine(MiniBank.Web.Models.PostingTemplateLine line)
-  {
-    editingLineId = line.PostingTemplateLineId;
-    editingLine = new MiniBank.Web.Models.PostingTemplateLine
-    {
-      PostingTemplateLineId = line.PostingTemplateLineId,
-      PostingTemplateId = line.PostingTemplateId,
-      LineNo = line.LineNo,
-      AccountId = line.AccountId,
-      OperationalAccountId = line.OperationalAccountId,
-      Side = line.Side,
-      AmountSource = line.AmountSource,
-      FixedAmount = line.FixedAmount,
-      AllowMemberDimension = line.AllowMemberDimension
-    };
-    // Set string value for dropdown binding
-    editingMemberDimensionValue = line.AllowMemberDimension.ToString().ToLower();
-  }
-
-  private void CancelEditLine()
-  {
+    editorOpen = false;
     editingLineId = null;
-    editingLine = new MiniBank.Web.Models.PostingTemplateLine();
-    editingMemberDimensionValue = "false";
+    formLine = new PostingTemplateLine();
+
+    await LoadMissingAccountsAsync();
+    RebuildAccountItems();
+    RebuildSubsidiaryItems();
+
+    if (resetPreview)
+      previewTexts.Clear();
+    EnsurePreviewDefaults();
   }
 
-  private async Task SaveEditLine()
+  private async Task LoadMissingAccountsAsync()
   {
-    if (editingLine.AccountId == 0) return;
-
-    // اعتبارسنجی شماره خط (فقط اگر تغییر کرده باشد)
-    var originalLine = lines.First(x => x.PostingTemplateLineId == editingLineId);
-    if (editingLine.LineNo != originalLine.LineNo && IsLineNumberDuplicate(editingLine.LineNo))
-    {
-      Toast.Error($"شماره خط {editingLine.LineNo} قبلاً استفاده شده است");
-      return;
-    }
-
-    try
-    {
-      await PTRepo.UpdateLineAsync(editingLine);
-      editingLineId = null;
-      editingLine = new MiniBank.Web.Models.PostingTemplateLine();
-      await LoadLines();
-      Toast.Success("خط الگو به‌روزرسانی شد");
-    }
-    catch (Exception ex)
-    {
-      Toast.Error($"خطا در به‌روزرسانی خط: {ex.Message}");
-    }
-  }
-
-  private int GetNextLineNumber()
-  {
-    return lines.Any() ? lines.Max(x => x.LineNo) + 1 : 1;
-  }
-
-  private bool IsLineNumberDuplicate(int lineNo)
-  {
-    return lines.Any(x => x.LineNo == lineNo);
-  }
-
-  private string GetAccountDisplayName(long accountId)
-  {
-    var account = accounts.FirstOrDefault(x => x.AccountId == accountId);
-    return account.Name ?? "نامشخص";
-  }
-
-  private string GetOperationalAccountDisplayName(long operationalAccountId)
-  {
-    // Use accounts list (subsidiaries) instead of bank accounts for display
-    var acc = allAccountsWithHierarchy.FirstOrDefault(x => x.AccountId == operationalAccountId);
-    return acc != null ? acc.DisplayTitle : "نامشخص";
-  }
-
-  // Load subsidiaries for operational account selection
-  private IEnumerable<MiniBank.Web.Models.Account> GetSubsidiariesForAccount(long accountId)
-  {
-    return GetSubsidiariesForAccount((long?)accountId);
-  }
-
-  private IEnumerable<MiniBank.Web.Models.Account> GetSubsidiariesForAccount(long? accountId)
-  {
-    // Ensure we have accounts loaded
-    if (allAccountsWithHierarchy is null || allAccountsWithHierarchy.Count == 0)
-      return Enumerable.Empty<MiniBank.Web.Models.Account>();
-
-    // Only level 4 accounts (subsidiary), active only
-    var subsAll = allAccountsWithHierarchy
-      .Where(a => (a.Level ?? 0) == 4 && a.IsActive)
+    inactiveAccounts.Clear();
+    var missing = lines
+      .SelectMany(l => l.SubsidiaryAccountId.HasValue
+        ? new[] { l.AccountId, l.SubsidiaryAccountId.Value }
+        : new[] { l.AccountId })
+      .Where(id => id > 0)
+      .Distinct()
+      .Where(id => allAccounts.All(a => a.AccountId != id))
       .ToList();
 
-    var generalSubs = subsAll.Where(a => !a.ParentAccountId.HasValue);
-    if (accountId.HasValue)
+    foreach (var id in missing)
     {
-      var childSubs = subsAll.Where(a => a.ParentAccountId == accountId.Value);
-      return childSubs.Concat(generalSubs)
-                      .GroupBy(a => a.AccountId)
-                      .Select(g => g.First())
-                      .OrderBy(a => a.ParentAccountId.HasValue ? 0 : 1) // prioritize linked, then general
-                      .ThenBy(a => a.Code);
-    }
-    else
-    {
-      // If no GL account selected yet, show only general subsidiaries
-      return generalSubs.OrderBy(a => a.Code);
+      var info = await AccountsRepo.GetByIdAsync(id);
+      if (info.HasValue)
+        inactiveAccounts[id] = (info.Value.AccountId, info.Value.Code, info.Value.Name, info.Value.IsActive);
     }
   }
 
-  private string GetSubsidiaryDisplayName(MiniBank.Web.Models.Account acc)
+  private void RebuildAccountItems()
   {
-    // Show code-name and parent context or "عمومی" if no parent
-    var parentText = acc.ParentAccountId.HasValue
-      ? allAccountsWithHierarchy.FirstOrDefault(p => p.AccountId == acc.ParentAccountId.Value)?.DisplayTitle
-      : "عمومی";
-    return acc.ParentAccountId.HasValue
-      ? $"{acc.Code} - {acc.Name} ({parentText})"
-      : $"{acc.Code} - {acc.Name} (عمومی)";
-  }
+    var used = lines.Where(l => l.AccountId > 0).Select(l => l.AccountId).ToHashSet();
 
-  // Build dropdown items for DsDropdown from subsidiaries
-  private IEnumerable<MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem> BuildSubsidiaryDropdownItems(long? accountId)
-  {
-    return GetSubsidiariesForAccount(accountId)
-      .Select(sub => new MiniBank.Web.Components.DesignSystem.DsDropdown.DsDropdownItem
+    var items = allAccounts
+      .Where(a => ((a.Level ?? 0) == 3 && a.IsActive) || used.Contains(a.AccountId))
+      .GroupBy(a => a.AccountId)
+      .Select(g => g.First())
+      .OrderBy(a => a.Code)
+      .Select(a => new DsDropdownItem
       {
-        Value = sub.AccountId.ToString(),
-        Text = GetSubsidiaryDisplayName(sub)
-      });
-  }
+        Value = a.AccountId.ToString(),
+        Text = (a.Level ?? 0) == 3 ? $"{a.Code} - {a.Name}" : $"{a.Code} - {a.Name} (سطح {a.LevelName})"
+      })
+      .ToList();
 
-  // Handle DsDropdown value change for edit form
-  private Task HandleEditOperationalAccountChange(string? value)
-  {
-    if (long.TryParse(value, out var id)) editingLine.OperationalAccountId = id; else editingLine.OperationalAccountId = null;
-    return Task.CompletedTask;
-  }
-
-  // Handle DsDropdown value change for new line form
-  private Task HandleNewOperationalAccountChange(string? value)
-  {
-    if (long.TryParse(value, out var id)) newLineOperationalAccountId = id; else newLineOperationalAccountId = null;
-    return Task.CompletedTask;
-  }
-
-  private string GetAmountSourceText(byte amountSource)
-  {
-    return amountSource switch
+    items.AddRange(inactiveAccounts.Values.Select(a => new DsDropdownItem
     {
-      1 => "جمع کل",
-      2 => "اصل",
-      3 => "سود",
-      4 => "کارمزد",
-      5 => "مالیات",
-      6 => "جریمه",
-      7 => "کمیسیون",
-      8 => "مبلغ ثابت",
-      _ => "نامشخص"
-    };
+      Value = a.AccountId.ToString(),
+      Text = $"{a.Code} - {a.Name} (غیرفعال)"
+    }));
+
+    accountDropdownItems = items;
   }
 
-  private async Task LoadLines()
+  // تفصیلی‌های عمومی بدون والد (مثل «کل درآمدهای صندوق») به هیچ معینی وابسته نیستند و
+  // همیشه در دسترس‌اند؛ تفصیلی اعضا (M-) مسیر جداگانه «تفضیلی عضو» دارد.
+  private static bool IsGeneralSubsidiary(Account account)
+    => (account.Level ?? 0) == 4
+       && account.ParentAccountId is null
+       && account.MemberId is null
+       && !(account.Code ?? string.Empty).StartsWith("M-", StringComparison.OrdinalIgnoreCase);
+
+  private void RebuildSubsidiaryItems()
   {
+    var selected = formLine.SubsidiaryAccountId;
+
+    var items = allAccounts
+      .Where(a => (a.Level ?? 0) == 4
+                  && a.MemberId == null
+                  && a.IsActive
+                  && (a.ParentAccountId == formLine.AccountId || IsGeneralSubsidiary(a)))
+      .OrderBy(a => a.Code)
+      .Select(a => new DsDropdownItem
+      {
+        Value = a.AccountId.ToString(),
+        Text = $"{a.Code} - {a.Name}"
+      })
+      .ToList();
+
+    // اگر تفصیلیِ ذخیره‌شده در فهرست فعال نیست، همان مقدار را برای نمایش/ویرایش نگه دار
+    if (selected.HasValue && items.All(i => i.Value != selected.Value.ToString()))
+    {
+      var known = FindAccount(selected.Value);
+      if (known is not null)
+        items.Add(new DsDropdownItem { Value = known.AccountId.ToString(), Text = $"{known.Code} - {known.Name}" });
+      else if (inactiveAccounts.TryGetValue(selected.Value, out var info))
+        items.Add(new DsDropdownItem { Value = info.AccountId.ToString(), Text = $"{info.Code} - {info.Name} (غیرفعال)" });
+    }
+
+    subsidiaryDropdownItems = items;
+  }
+
+  private string? SubsidiaryHint =>
+    formLine.AccountId <= 0
+      ? "ابتدا حساب معین را انتخاب کنید"
+      : formLine.AllowMemberDimension
+        ? "با فعال بودن تفضیلی عضو، حساب تفصیلی نادیده گرفته می‌شود"
+        : "تفصیلی‌های زیرمجموعه همین معین و تفصیلی‌های عمومی بدون والد نمایش داده می‌شوند";
+
+  private string GetSubsidiaryTitle(long accountId)
+  {
+    var account = FindAccount(accountId);
+    if (account is not null)
+      return $"{account.Code} - {account.Name}";
+
+    if (inactiveAccounts.TryGetValue(accountId, out var info))
+      return $"{info.Code} - {info.Name}";
+
+    return $"حساب {accountId}";
+  }
+
+  private async Task OnTemplateSelected(string? value)
+  {
+    selectedTemplateId = int.TryParse(value, out var id) ? id : null;
+    previewTexts.Clear();
     try
     {
-      lines.Clear();
-      if (selectedTemplateId.HasValue)
-      {
-        lines = (await PTRepo.GetLinesAsync(selectedTemplateId.Value)).ToList();
-      }
-      // تنظیم شماره خط پیشنهادی
-      newLine.LineNo = GetNextLineNumber();
-      lineNoError = null;
-      StateHasChanged();
+      await LoadLinesAsync(resetPreview: true);
     }
     catch (Exception ex)
     {
@@ -900,835 +753,619 @@
     }
   }
 
-  private async Task AddLine()
+  private void OpenNewTemplateDialog()
   {
-    if (!selectedTemplateId.HasValue || !newLineAccountId.HasValue) return;
-    
-    // اعتبارسنجی شماره خط
-    if (IsLineNumberDuplicate(newLine.LineNo))
-    {
-      lineNoError = $"شماره خط {newLine.LineNo} قبلاً استفاده شده است";
-      return;
-    }
-    
-    lineNoError = null;
-    
-    try
-    {
-      newLine.PostingTemplateId = selectedTemplateId.Value;
-      newLine.AccountId = newLineAccountId.Value;
-      newLine.OperationalAccountId = newLineOperationalAccountId;
-      var id = await PTRepo.AddLineAsync(newLine);
-      
-      // reset quick-add state with next suggested line number
-      newLine = new MiniBank.Web.Models.PostingTemplateLine { LineNo = GetNextLineNumber() + 1, Side = 2, AmountSource = 1, AllowMemberDimension = false };
-      newLineAccountId = null;
-      newLineOperationalAccountId = null;
-      await LoadLines();
-      Toast.Success("خط الگو اضافه شد");
-    }
-    catch (Exception ex)
-    {
-      Toast.Error($"خطا در افزودن خط: {ex.Message}");
-    }
+    editingTemplateMeta = false;
+    templateNameInput = string.Empty;
+    templateCategoryInput = null;
+    templateScopeInput = null;
+    showTemplateDialog = true;
   }
 
-  private async Task DeleteLine(int postingTemplateLineId)
+  private void OpenEditTemplateDialog()
   {
+    if (Current is null) return;
+    editingTemplateMeta = true;
+    templateNameInput = Current.TemplateName;
+    templateCategoryInput = Current.CategoryCode;
+    templateScopeInput = Current.Scope;
+    showTemplateDialog = true;
+  }
+
+  private void CloseTemplateDialog()
+  {
+    showTemplateDialog = false;
+  }
+
+  private void OnTemplateCategoryChanged(string? value)
+  {
+    templateCategoryInput = byte.TryParse(value, out var code) ? code : null;
+  }
+
+  private void OnTemplateScopeChanged(string? value)
+  {
+    templateScopeInput = byte.TryParse(value, out var scope) ? scope : null;
+  }
+
+  private async Task SaveTemplateAsync()
+  {
+    if (saving || string.IsNullOrWhiteSpace(templateNameInput)) return;
+
+    saving = true;
     try
     {
-      var ok = await PTRepo.DeleteLineAsync(postingTemplateLineId);
-      if (ok)
+      var name = templateNameInput.Trim();
+
+      if (editingTemplateMeta)
       {
-        await LoadLines();
-        Toast.Success("خط حذف شد");
+        if (!selectedTemplateId.HasValue) return;
+        await PTRepo.UpdateTemplateAsync(selectedTemplateId.Value, name, templateCategoryInput, templateScopeInput);
+        showTemplateDialog = false;
+        await ReloadAllAsync();
+        Toast.Success("اطلاعات الگو به‌روزرسانی شد");
       }
       else
       {
-        Toast.Error("حذف خط ناموفق بود");
+        var newId = await PTRepo.CreateAsync(name, templateCategoryInput, isActive: false, scope: templateScopeInput);
+        showTemplateDialog = false;
+        selectedTemplateId = newId;
+        previewTexts.Clear();
+        await ReloadAllAsync();
+        Toast.Success("الگو به‌صورت پیش‌نویس ساخته شد؛ اکنون خطوط آن را تعریف کنید");
+        BeginAddLine();
       }
     }
     catch (Exception ex)
     {
-      Toast.Error($"خطا در حذف خط: {ex.Message}");
-    }
-  }
-
-  private async Task DeleteLineConfirmed()
-  {
-    try
-    {
-      if (pendingDeleteLineId.HasValue)
-      {
-        var success = await PTRepo.DeleteLineAsync(pendingDeleteLineId.Value);
-        if (success)
-        {
-          Toast.Success($"خط شماره {pendingDeleteLineNo} با موفقیت حذف شد.");
-          await LoadLines();
-        }
-        else
-        {
-          Toast.Error("خطا در حذف خط الگو.");
-        }
-      }
-    }
-    catch (Exception ex)
-    {
-      Toast.Error($"خطا در حذف خط: {ex.Message}");
+      Toast.Error(IsDuplicateNameError(ex)
+        ? "الگویی با این نام از قبل وجود دارد. نام دیگری انتخاب کنید."
+        : $"خطا در ذخیره الگو: {ex.Message}");
     }
     finally
     {
-      showDeleteLineConfirm = false;
-      pendingDeleteLineId = null;
-      pendingDeleteLineNo = null;
+      saving = false;
     }
   }
 
-  private async Task ConfirmDeleteLine(MiniBank.Web.Models.PostingTemplateLine line)
+  private static bool IsDuplicateNameError(Exception ex)
   {
+    var message = ex.Message;
+    return message.Contains("UK_PostingTemplates_TemplateName", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("duplicate", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase);
+  }
+
+  private async Task ToggleActiveAsync(bool activate)
+  {
+    if (!selectedTemplateId.HasValue) return;
+
+    if (activate && !CanActivate)
+    {
+      Toast.Warning("ابتدا خطاهای آماده‌بودن الگو را برطرف کنید");
+      return;
+    }
+
     try
     {
-      pendingDeleteLineId = line.PostingTemplateLineId;
-      pendingDeleteLineNo = line.LineNo;
-      showDeleteLineConfirm = true;
+      await PTRepo.SetActiveAsync(selectedTemplateId.Value, activate);
+      await ReloadAllAsync();
+      Toast.Success(activate ? "الگو فعال شد" : "الگو غیرفعال شد");
     }
     catch (Exception ex)
     {
-      Toast.Error($"خطا در بررسی امکان حذف: {ex.Message}");
+      Toast.Error($"خطا در تغییر وضعیت الگو: {ex.Message}");
     }
   }
 
-  // Navigation methods
-  private void NavigateToAccounts()
+  private async Task DeleteTemplateAsync()
   {
-    Navigation.NavigateTo("/admin/accounts");
-  }
+    if (!selectedTemplateId.HasValue) return;
 
-  private void NavigateToKol()
-  {
-    Navigation.NavigateTo("/admin/kol");
-  }
-
-  private void NavigateToMoeen()
-  {
-    Navigation.NavigateTo("/admin/moeen");
-  }
-
-  private void NavigateToSubsidiary()
-  {
-    Navigation.NavigateTo("/admin/subsidiary");
-  }
-
-  // FAB Navigation
-  private bool fabMenuOpen = false;
-
-  // Event handlers for dropdown changes
-  private void OnNewMemberDimensionChanged()
-  {
-    newLine.AllowMemberDimension = newMemberDimensionValue == "true";
-  }
-
-  private void OnEditingMemberDimensionChanged()
-  {
-    editingLine.AllowMemberDimension = editingMemberDimensionValue == "true";
-  }
-  
-  private void OnAmountSourceChanged()
-  {
-    amountSourceWarning = GetAmountSourceWarning(newLine.AmountSource);
-    ValidateNewLine();
-  }
-  
-  private void OnEditAmountSourceChanged()
-  {
-    editAmountSourceWarning = GetAmountSourceWarning(editingLine.AmountSource);
-    ValidateEditLine();
-  }
-  
-  private bool IsValidLineConfiguration()
-  {
-    ValidateNewLine();
-    return string.IsNullOrEmpty(lineValidationError);
-  }
-  
-  private bool IsValidEditLineConfiguration()
-  {
-    ValidateEditLine();
-    return string.IsNullOrEmpty(editLineValidationError);
-  }
-  
-  private void ValidateNewLine()
-  {
-    lineValidationError = ValidateLineConfiguration(newLine.AmountSource, newLine.FixedAmount, newLine.Side);
-  }
-  
-  private void ValidateEditLine()
-  {
-    editLineValidationError = ValidateLineConfiguration(editingLine.AmountSource, editingLine.FixedAmount, editingLine.Side);
-  }
-  
-  private string? ValidateLineConfiguration(byte amountSource, decimal? fixedAmount, byte side)
-  {
-    // Only validate fixed amount requirement - everything else should be warnings, not blocking errors
-    if (amountSource == 8 && (!fixedAmount.HasValue || fixedAmount.Value <= 0))
+    try
     {
-      return "مبلغ ثابت: حتماً مقدار مثبت وارد کنید. این مبلغ در همه تراکنش‌ها ثابت خواهد بود.";
+      if (await PTRepo.IsTemplateUsedAsync(selectedTemplateId.Value))
+      {
+        showDeleteTemplateConfirm = false;
+        Toast.Error("این الگو در تراکنش‌ها استفاده شده و قابل حذف نیست. به‌جای حذف، آن را غیرفعال کنید.");
+        return;
+      }
+
+      var deleted = await PTRepo.DeleteTemplateAsync(selectedTemplateId.Value);
+      showDeleteTemplateConfirm = false;
+
+      if (!deleted)
+      {
+        Toast.Error("حذف الگو ناموفق بود");
+        return;
+      }
+
+      selectedTemplateId = null;
+      previewTexts.Clear();
+      await ReloadAllAsync();
+      Toast.Success("الگو و تمام خطوط آن حذف شد");
     }
-    
-    // All other validations are now warnings only - don't block saving
-    // Balance validation, amount source conflicts, etc. are handled in GetAmountSourceWarning
-    
-    return null;
-  }
-  
-  private string GetAmountSourceName(byte source)
-  {
-    return source switch
+    catch (Exception ex)
     {
-      2 => "اصل",
-      3 => "سود", 
-      4 => "کارمزد",
-      5 => "مالیات",
-      6 => "جریمه",
-      7 => "کمیسیون",
-      _ => "نامشخص"
+      showDeleteTemplateConfirm = false;
+      Toast.Error($"خطا در حذف الگو: {ex.Message}");
+    }
+  }
+
+  private void BeginAddLine()
+  {
+    if (!selectedTemplateId.HasValue) return;
+
+    editorOpen = true;
+    editingLineId = null;
+    formLine = new PostingTemplateLine
+    {
+      PostingTemplateId = selectedTemplateId.Value,
+      LineNo = GetNextLineNumber(),
+      Side = 2,
+      AmountSource = 1,
+      AllowMemberDimension = false
     };
+    RebuildSubsidiaryItems();
   }
-  
-  private string? GetAmountSourceWarning(byte amountSource)
+
+  private void BeginEditLine(PostingTemplateLine line)
   {
-    // Get context of existing lines
-    var existingSources = lines.Select(l => l.AmountSource).ToList();
-    var hasTotal = existingSources.Contains((byte)1);
-    var hasSpecific = existingSources.Any(s => s >= 2 && s <= 7);
-    
-    return amountSource switch
+    editorOpen = true;
+    editingLineId = line.PostingTemplateLineId;
+    formLine = new PostingTemplateLine
     {
-      1 => hasSpecific ? 
-        "⚠️ جمع کل: شما قبلاً منابع تفکیکی (اصل/سود/کارمزد) دارید. ترکیب آن‌ها ممکن است مشکل ایجاد کند. بهتر است همه خطوط از 'جمع کل' استفاده کنند." :
-        "✅ جمع کل: بهترین انتخاب - همیشه مقدار دارد و مطمئن است. برای اکثر الگوها توصیه می‌شود.",
-        
-      2 => hasTotal ?
-        "❌ اصل: شما قبلاً 'جمع کل' دارید. این ترکیب خطرناک است چون ممکن است مبلغ دوبار محاسبه شود." :
-        "⚠️ اصل: فقط در تراکنش‌هایی که مبلغ اصل جداگانه محاسبه شده (مثل پرداخت قسط وام) استفاده کنید. در واریزهای عادی صفر خواهد بود.",
-        
-      3 => hasTotal ?
-        "❌ سود: شما قبلاً 'جمع کل' دارید. این ترکیب باعث دوبار محاسبه مبلغ می‌شود." :
-        "⚠️ سود: فقط در تراکنش‌هایی که سود جداگانه محاسبه شده (مثل پرداخت سود به عضو) استفاده کنید. در واریزهای عادی صفر است.",
-        
-      4 => hasTotal ?
-        "❌ کارمزد: شما قبلاً 'جمع کل' دارید. این باعث عدم تعادل ژورنال می‌شود." :
-        "⚠️ کارمزد: فقط در تراکنش‌هایی که کارمزد محاسبه و از کاربر کسر می‌شود استفاده کنید. در غیر این صورت صفر است.",
-        
-      5 => hasTotal ?
-        "❌ مالیات: ترکیب با 'جمع کل' مجاز نیست." :
-        "⚠️ مالیات: فقط برای تراکنش‌هایی که مالیات کسر می‌شود (مثل پرداخت سود با کسر مالیات) استفاده کنید.",
-        
-      6 => hasTotal ?
-        "❌ جریمه: ترکیب با 'جمع کل' باعث خطا می‌شود." :
-        "⚠️ جریمه: فقط برای تراکنش‌هایی که جریمه دیرکرد محاسبه شده استفاده کنید. در تراکنش‌های عادی صفر است.",
-        
-      7 => hasTotal ?
-        "❌ کمیسیون: ترکیب با 'جمع کل' مجاز نیست." :
-        "⚠️ کمیسیون: فقط برای تراکنش‌هایی که کمیسیون محاسبه شده استفاده کنید.",
-        
-      8 => "💰 مبلغ ثابت: این مبلغ در همه تراکنش‌ها ثابت خواهد بود. مثال: هزینه ماهانه ۲۰ هزار تومان نگهداری حساب. حتماً مقدار را وارد کنید.",
-      
-      _ => null
+      PostingTemplateLineId = line.PostingTemplateLineId,
+      PostingTemplateId = line.PostingTemplateId,
+      LineNo = line.LineNo,
+      AccountId = line.AccountId,
+      SubsidiaryAccountId = line.SubsidiaryAccountId,
+      OperationalAccountId = line.OperationalAccountId,
+      Side = line.Side,
+      AmountSource = line.AmountSource,
+      FixedAmount = line.FixedAmount,
+      AllowMemberDimension = line.AllowMemberDimension,
+      Description = line.Description
     };
+    RebuildSubsidiaryItems();
   }
 
-  private static string DisplayTemplateName(string? code)
+  private void CancelEditor()
   {
-    return code switch
+    editorOpen = false;
+    editingLineId = null;
+    formLine = new PostingTemplateLine();
+  }
+
+  private bool IsEditing(PostingTemplateLine line)
+    => editorOpen && editingLineId == line.PostingTemplateLineId;
+
+  private bool CanSaveForm =>
+    formLine.AccountId > 0
+    && formLine.Side is 1 or 2
+    && formLine.AmountSource is 1 or 2 or 3 or 6 or 9 or 10;
+
+  private void OnFormAccountChanged(string? value)
+  {
+    formLine.AccountId = long.TryParse(value, out var id) ? id : 0;
+
+    // تفصیلی قبلی وقتی معتبر می‌ماند که زیرمجموعه معین جدید باشد یا تفصیلی عمومی بدون والد باشد
+    if (formLine.SubsidiaryAccountId.HasValue)
     {
-      "MEMBER_DEPOSIT" => "واریز عضو",
-      "LOAN_INSTALLMENT_PAY" => "پرداخت قسط وام",
-      "LOAN_PENALTY_FEE" => "جریمه دیرکرد/کارمزد",
-      _ => code ?? ""
-    };
+      var stillValid = allAccounts.Any(a => a.AccountId == formLine.SubsidiaryAccountId.Value
+                                            && (a.ParentAccountId == formLine.AccountId || IsGeneralSubsidiary(a)));
+      if (!stillValid)
+        formLine.SubsidiaryAccountId = null;
+    }
+
+    RebuildSubsidiaryItems();
   }
+
+  private void OnFormSourceChanged(string? value)
+  {
+    if (byte.TryParse(value, out var source))
+      formLine.AmountSource = source;
+  }
+
+  private void OnFormSubsidiaryChanged(string? value)
+  {
+    formLine.SubsidiaryAccountId = long.TryParse(value, out var id) ? id : null;
+  }
+
+  private void OnMemberDimensionChanged(bool value)
+  {
+    formLine.AllowMemberDimension = value;
+    if (value)
+    {
+      formLine.SubsidiaryAccountId = null;
+      formLine.OperationalAccountId = null;
+      RebuildSubsidiaryItems();
+    }
+  }
+
+  private async Task SaveLineAsync()
+  {
+    if (!selectedTemplateId.HasValue || !CanSaveForm || saving) return;
+
+    saving = true;
+    var wasEdit = editingLineId.HasValue;
+    try
+    {
+      formLine.PostingTemplateId = selectedTemplateId.Value;
+      formLine.Description = string.IsNullOrWhiteSpace(formLine.Description) ? null : formLine.Description.Trim();
+
+      if (wasEdit)
+      {
+        await PTRepo.UpdateLineAsync(formLine);
+      }
+      else
+      {
+        formLine.LineNo = GetNextLineNumber();
+        await PTRepo.AddLineAsync(formLine);
+      }
+
+      editorOpen = false;
+      editingLineId = null;
+      formLine = new PostingTemplateLine();
+
+      await LoadLinesAsync();
+      Toast.Success(wasEdit ? "خط ویرایش شد" : "خط اضافه شد");
+    }
+    catch (Exception ex)
+    {
+      Toast.Error($"خطا در ذخیره خط: {ex.Message}");
+    }
+    finally
+    {
+      saving = false;
+    }
+  }
+
+  private async Task MoveLineAsync(PostingTemplateLine line, int direction)
+  {
+    var ordered = OrderedLines;
+    var index = ordered.FindIndex(l => l.PostingTemplateLineId == line.PostingTemplateLineId);
+    var target = index + direction;
+
+    if (index < 0 || target < 0 || target >= ordered.Count) return;
+
+    var first = ordered[index];
+    var second = ordered[target];
+    var firstNo = first.LineNo;
+    var secondNo = second.LineNo;
+    var tempNo = ordered.Max(l => l.LineNo) + 1;
+
+    try
+    {
+      first.LineNo = tempNo;
+      await PTRepo.UpdateLineAsync(first);
+
+      second.LineNo = firstNo;
+      await PTRepo.UpdateLineAsync(second);
+
+      first.LineNo = secondNo;
+      await PTRepo.UpdateLineAsync(first);
+
+      await LoadLinesAsync();
+    }
+    catch (Exception ex)
+    {
+      Toast.Error($"خطا در تغییر ترتیب خطوط: {ex.Message}");
+      await LoadLinesAsync();
+    }
+  }
+
+  private void AskDeleteLine(PostingTemplateLine line)
+  {
+    pendingDeleteLine = line;
+    showDeleteLineConfirm = true;
+  }
+
+  private async Task DeleteLineConfirmedAsync()
+  {
+    showDeleteLineConfirm = false;
+    if (pendingDeleteLine is null) return;
+
+    var lineNo = pendingDeleteLine.LineNo;
+    var lineId = pendingDeleteLine.PostingTemplateLineId;
+    pendingDeleteLine = null;
+
+    try
+    {
+      var deleted = await PTRepo.DeleteLineAsync(lineId);
+      if (!deleted)
+      {
+        Toast.Error("حذف خط ناموفق بود");
+        return;
+      }
+
+      await LoadLinesAsync();
+      Toast.Success($"خط {lineNo} حذف شد");
+    }
+    catch (Exception ex)
+    {
+      Toast.Error($"خطا در حذف خط: {ex.Message}");
+    }
+  }
+
+  private int GetNextLineNumber()
+    => lines.Count == 0 ? 1 : lines.Max(l => l.LineNo) + 1;
+
+  private string DeleteTemplateMessage
+    => Current is null
+      ? "آیا از حذف این الگو مطمئن هستید؟"
+      : $"الگوی «{Current.TemplateName}» و تمام خطوط آن حذف شود؟ این عمل قابل بازگشت نیست.";
+
+  private string DeleteLineMessage
+    => pendingDeleteLine is null
+      ? "آیا از حذف این خط مطمئن هستید؟"
+      : $"خط {pendingDeleteLine.LineNo} ({GetAccountName(pendingDeleteLine.AccountId)}) حذف شود؟";
+
+  private Account? FindAccount(long accountId)
+    => allAccounts.FirstOrDefault(a => a.AccountId == accountId);
+
+  private string GetAccountCode(long accountId)
+  {
+    var account = FindAccount(accountId);
+    if (account is not null) return account.Code;
+    return inactiveAccounts.TryGetValue(accountId, out var inactive) ? inactive.Code : "—";
+  }
+
+  private string GetAccountName(long accountId)
+  {
+    var account = FindAccount(accountId);
+    if (account is not null) return account.Name;
+    return inactiveAccounts.TryGetValue(accountId, out var inactive)
+      ? $"{inactive.Name} (غیرفعال)"
+      : "حساب نامشخص";
+  }
+
+  private string GetAccountLevel(long accountId)
+  {
+    var account = FindAccount(accountId);
+    if (account is not null) return account.LevelName;
+    return inactiveAccounts.ContainsKey(accountId) ? "غیرفعال" : string.Empty;
+  }
+
+  private string GetAccountLabel(long accountId)
+  {
+    var account = FindAccount(accountId);
+    if (account is not null) return $"{account.Code} - {account.Name}";
+    return inactiveAccounts.TryGetValue(accountId, out var inactive)
+      ? $"{inactive.Code} - {inactive.Name} (غیرفعال)"
+      : $"#{accountId}";
+  }
+
+  private string GetBankTitle(long bankAccountId)
+    => bankAccounts.FirstOrDefault(b => b.AccountId == bankAccountId)?.DisplayTitle ?? $"حساب #{bankAccountId}";
+
+  private string CategoryName(byte? code)
+    => templateCategoryItems.FirstOrDefault(i => i.Value == code?.ToString())?.Text ?? "بدون دسته";
+
+  private string ScopeName(PostingTemplate? template)
+    => template is null
+      ? "—"
+      : PostingTemplateClassifier.IsMemberScoped(template, lines) ? "اعضایی" : "عمومی";
+
+  private string SourceName(byte source) => source switch
+  {
+    1 => "مبلغ کل",
+    2 => "اصل وام",
+    3 => "سود وام",
+    6 => "جریمه تاخیر قسط",
+    9 => "اصل سپرده",
+    10 => "سود سپرده",
+    4 => "کارمزد",
+    5 => "مالیات",
+    7 => "کمیسیون",
+    8 => "مبلغ ثابت",
+    _ => "نامشخص"
+  };
+
+  private string SourceHint(byte source) => source switch
+  {
+    1 => "کل مبلغ تراکنش؛ برای خطوط اصلی بدهکار/بستانکار",
+    2 => "اصل بدهی وام در تخصیص قسط",
+    3 => "سود وام در تخصیص قسط",
+    6 => "جریمه دیرکرد قسط وام",
+    9 => "اصل سپرده عضو در تخصیص رسید",
+    10 => "سود سپرده عضو در تخصیص رسید",
+    4 => "منبع قدیمی؛ برای خطوط تازه انتخاب نمی‌شود",
+    5 => "منبع قدیمی؛ برای خطوط تازه انتخاب نمی‌شود",
+    7 => "منبع قدیمی؛ برای خطوط تازه انتخاب نمی‌شود",
+    8 => "منبع قدیمی؛ برای خطوط تازه انتخاب نمی‌شود",
+    _ => string.Empty
+  };
+
+  private List<Issue> BuildIssues()
+  {
+    var issues = new List<Issue>();
+
+    if (Current is null)
+      return issues;
+
+    if (lines.Count == 0)
+    {
+      issues.Add(new Issue(IssueLevel.Error, "هنوز هیچ خطی تعریف نشده است."));
+      return issues;
+    }
+
+    if (DebitLineCount == 0)
+      issues.Add(new Issue(IssueLevel.Error, "هیچ خط بدهکاری وجود ندارد."));
+
+    if (CreditLineCount == 0)
+      issues.Add(new Issue(IssueLevel.Error, "هیچ خط بستانکاری وجود ندارد."));
+
+    if (lines.Select(l => l.LineNo).Distinct().Count() != lines.Count)
+      issues.Add(new Issue(IssueLevel.Warning, "شماره خط تکراری وجود دارد؛ ترتیب خطوط را یک‌بار جابه‌جا کنید."));
+
+    foreach (var line in OrderedLines)
+    {
+      if (line.AccountId <= 0)
+      {
+        issues.Add(new Issue(IssueLevel.Error, $"خط {line.LineNo}: حساب حسابداری انتخاب نشده است."));
+        continue;
+      }
+
+      var account = FindAccount(line.AccountId);
+      if (account is null)
+      {
+        // وقتی ثبت روی تفصیلی فعالِ زیرمجموعه انجام می‌شود، غیرفعال بودن معین مانع نیست
+        var activeSubsidiary = line.SubsidiaryAccountId.HasValue
+          ? FindAccount(line.SubsidiaryAccountId.Value)
+          : null;
+        var coveredBySubsidiary = activeSubsidiary is not null
+                                  && (activeSubsidiary.ParentAccountId == line.AccountId || IsGeneralSubsidiary(activeSubsidiary));
+
+        if (!coveredBySubsidiary)
+        {
+          issues.Add(new Issue(IssueLevel.Warning, inactiveAccounts.ContainsKey(line.AccountId)
+            ? $"خط {line.LineNo}: حساب انتخابی غیرفعال است؛ از یک حساب فعال استفاده کنید."
+            : $"خط {line.LineNo}: حساب انتخابی در فهرست حساب‌ها یافت نشد."));
+        }
+      }
+      else if ((account.Level ?? 0) != 3)
+      {
+        issues.Add(new Issue(IssueLevel.Warning, $"خط {line.LineNo}: حساب {account.Code} معین نیست ({account.LevelName})؛ برای اسناد استاندارد از حساب معین استفاده کنید."));
+      }
+
+      if (line.AmountSource is not (1 or 2 or 3 or 6 or 9 or 10))
+        issues.Add(new Issue(IssueLevel.Warning, $"خط {line.LineNo}: منبع مبلغ این خط در فهرست جدید نیست؛ خط را ویرایش و منبع تازه انتخاب کنید."));
+
+      if (line.SubsidiaryAccountId.HasValue)
+      {
+        var subsidiary = FindAccount(line.SubsidiaryAccountId.Value);
+        if (subsidiary is null)
+          issues.Add(new Issue(IssueLevel.Warning, $"خط {line.LineNo}: حساب تفصیلی انتخابی یافت نشد یا غیرفعال است."));
+        else if ((subsidiary.Level ?? 0) != 4
+                 || (subsidiary.ParentAccountId != line.AccountId && !IsGeneralSubsidiary(subsidiary)))
+          issues.Add(new Issue(IssueLevel.Warning, $"خط {line.LineNo}: حساب تفصیلی انتخابی زیرمجموعه معین این خط نیست."));
+      }
+
+      if (line.AllowMemberDimension && line.SubsidiaryAccountId.HasValue)
+        issues.Add(new Issue(IssueLevel.Warning, $"خط {line.LineNo}: تفضیلی عضو فعال است؛ حساب تفصیلی این خط نادیده گرفته می‌شود."));
+
+      if (line.OperationalAccountId.HasValue && bankAccounts.All(b => b.AccountId != line.OperationalAccountId.Value))
+        issues.Add(new Issue(IssueLevel.Warning, $"خط {line.LineNo}: حساب بانکی انتخابی معتبر نیست."));
+
+      if (line.AllowMemberDimension && line.OperationalAccountId.HasValue)
+        issues.Add(new Issue(IssueLevel.Warning, $"خط {line.LineNo}: تفضیلی عضو فعال است؛ حساب بانکی این خط نادیده گرفته می‌شود."));
+    }
+
+    if (lines.Any(l => l.AmountSource == 1) && lines.Any(l => l.AmountSource is 2 or 3 or 6 or 9 or 10))
+      issues.Add(new Issue(IssueLevel.Warning, "ترکیب «مبلغ کل» با منابع تفکیکی ممکن است باعث ناترازی سند شود؛ در پیش‌نمایش بررسی کنید."));
+
+    if (!issues.Any(i => i.Level == IssueLevel.Error))
+      issues.Add(new Issue(IssueLevel.Success, "خطای بازدارنده‌ای وجود ندارد؛ الگو قابل فعال‌سازی است."));
+
+    return issues
+      .OrderBy(i => i.Level switch
+      {
+        IssueLevel.Error => 0,
+        IssueLevel.Warning => 1,
+        IssueLevel.Info => 2,
+        _ => 3
+      })
+      .ToList();
+  }
+
+  private List<Issue> Issues => BuildIssues();
+
+  private bool CanActivate => Current is not null
+    && lines.Count > 0
+    && !BuildIssues().Any(i => i.Level == IssueLevel.Error);
+
+  private static string IssueClass(IssueLevel level) => level switch
+  {
+    IssueLevel.Error => "error",
+    IssueLevel.Warning => "warning",
+    IssueLevel.Success => "success",
+    _ => "info"
+  };
+
+  private static string IssueIcon(IssueLevel level) => level switch
+  {
+    IssueLevel.Error => "fa-circle-xmark",
+    IssueLevel.Warning => "fa-triangle-exclamation",
+    IssueLevel.Success => "fa-circle-check",
+    _ => "fa-circle-info"
+  };
+
+  private void EnsurePreviewDefaults()
+  {
+    foreach (var source in UsedSources)
+    {
+      if (!previewTexts.ContainsKey(source))
+        previewTexts[source] = source == 1 ? "1000000" : "0";
+    }
+  }
+
+  private string GetPreviewText(byte source)
+    => previewTexts.TryGetValue(source, out var text) ? text : (source == 1 ? "1000000" : "0");
+
+  private void SetPreviewText(byte source, string? value)
+  {
+    previewTexts[source] = value ?? string.Empty;
+  }
+
+  private List<PreviewRow> BuildPreviewRows()
+  {
+    var rows = new List<PreviewRow>();
+
+    foreach (var line in OrderedLines)
+    {
+      var amount = line.AmountSource == 8
+        ? line.FixedAmount ?? 0m
+        : ParseAmount(GetPreviewText(line.AmountSource));
+
+      var debit = line.Side == 1 ? amount : 0m;
+      var credit = line.Side == 2 ? amount : 0m;
+      var label = !string.IsNullOrWhiteSpace(line.Description)
+        ? line.Description!.Trim()
+        : SourceName(line.AmountSource) + (line.AllowMemberDimension ? " · تفضیلی عضو" : string.Empty);
+
+      rows.Add(new PreviewRow(
+        line.LineNo,
+        GetAccountLabel(line.SubsidiaryAccountId ?? line.AccountId),
+        label,
+        amount,
+        debit,
+        credit));
+    }
+
+    return rows;
+  }
+
+  private List<PreviewRow> PreviewRows => BuildPreviewRows();
+
+  private decimal PreviewDebit => BuildPreviewRows().Sum(r => r.Debit);
+  private decimal PreviewCredit => BuildPreviewRows().Sum(r => r.Credit);
+  private bool PreviewHasAmounts => BuildPreviewRows().Any(r => r.Amount > 0);
+  private bool PreviewBalanced => PreviewDebit == PreviewCredit;
+
+  private static decimal ParseAmount(string? text)
+  {
+    if (string.IsNullOrWhiteSpace(text)) return 0m;
+
+    var normalized = NormalizeDigits(text);
+    var numeric = new string(normalized.Where(c => char.IsDigit(c) || c == '.' || c == '-').ToArray());
+    return decimal.TryParse(numeric, NumberStyles.Any, CultureInfo.InvariantCulture, out var value) ? value : 0m;
+  }
+
+  private static string NormalizeDigits(string text)
+  {
+    var builder = new System.Text.StringBuilder(text.Length);
+    foreach (var ch in text)
+    {
+      if (ch is >= '\u06F0' and <= '\u06F9')
+        builder.Append((char)('0' + (ch - '\u06F0')));
+      else if (ch is >= '\u0660' and <= '\u0669')
+        builder.Append((char)('0' + (ch - '\u0660')));
+      else
+        builder.Append(ch);
+    }
+    return builder.ToString();
+  }
+
+  private static string FormatAmount(decimal? value)
+    => (value ?? 0m).ToString("N0", CultureInfo.InvariantCulture);
 }
-
-<style>
-  .compact-lines-list {
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-
-  .compact-line-item {
-    border-bottom: 1px solid #f3f4f6;
-    transition: all 0.2s ease;
-  }
-
-  .compact-line-item:last-child {
-    border-bottom: none;
-  }
-
-  .compact-line-item:hover {
-    background-color: #f8fafc;
-  }
-
-  .line-summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .line-main-info {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .line-num {
-    background: #6366f1;
-    color: white;
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    min-width: 28px;
-    text-align: center;
-  }
-
-  .account-badge {
-    background: #f3f4f6;
-    color: #374151;
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    font-family: 'Courier New', monospace;
-  }
-
-  .account-title {
-    font-weight: 500;
-    color: #374151;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .operational-account-info {
-    background: #e0f2fe;
-    color: #0284c7;
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 150px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .operational-account-info i {
-    font-size: 10px;
-  }
-
-  .side-indicator {
-    padding: 2px 6px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    font-weight: 600;
-    color: white;
-    white-space: nowrap;
-  }
-
-  .side-indicator.debit {
-    background: #dc2626;
-  }
-
-  .side-indicator.credit {
-    background: #16a34a;
-  }
-
-  .line-actions {
-    display: flex;
-    gap: 4px;
-    margin-left: 8px;
-  }
-
-  .btn-edit, .btn-delete {
-    background: none;
-    border: none;
-    padding: 4px 6px;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 12px;
-    transition: all 0.2s ease;
-  }
-
-  .btn-edit {
-    color: #0ea5e9;
-  }
-
-  .btn-edit:hover {
-    background: #e0f2fe;
-    color: #0284c7;
-  }
-
-  .btn-delete {
-    color: #dc2626;
-  }
-
-  .btn-delete:hover {
-    background: #fef2f2;
-    color: #b91c1c;
-  }
-
-  .line-edit-form {
-    padding: 16px;
-    background: #f8fafc;
-    border-radius: 8px;
-    margin: 8px 0;
-  }
-
-  .edit-row {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
-  }
-
-  .edit-field {
-    flex: 1;
-    min-width: 150px;
-  }
-
-  .edit-field label {
-    display: block;
-    font-size: 12px;
-    font-weight: 500;
-    color: #374151;
-    margin-bottom: 4px;
-  }
-
-  .edit-actions {
-    display: flex;
-    gap: 8px;
-    justify-content: flex-end;
-    margin-top: 16px;
-    padding-top: 12px;
-    border-top: 1px solid #e5e7eb;
-  }
-
-  .edit-actions .btn {
-    padding: 6px 12px;
-    font-size: 13px;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    border: none;
-    cursor: pointer;
-    font-weight: 500;
-    transition: all 0.2s ease;
-  }
-
-  .edit-actions .btn-success {
-    background-color: #16a34a;
-    color: white;
-  }
-
-  .edit-actions .btn-success:hover {
-    background-color: #15803d;
-  }
-
-  .edit-actions .btn-secondary {
-    background-color: #6b7280;
-    color: white;
-  }
-
-  .edit-actions .btn-secondary:hover {
-    background-color: #4b5563;
-  }
-
-  @@media (max-width: 768px) {
-    .edit-row {
-      flex-direction: column;
-    }
-    
-    .edit-field {
-      min-width: unset;
-    }
-    
-    .edit-actions {
-      flex-direction: column;
-    }
-    
-    .edit-actions .btn {
-      width: 100%;
-      justify-content: center;
-    }
-  }
-
-  .line-actions-compact {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .expand-btn {
-    background: none;
-    border: none;
-    color: #6b7280;
-    padding: 4px;
-    cursor: pointer;
-    border-radius: 4px;
-    transition: all 0.2s ease;
-  }
-
-  .expand-btn:hover {
-    background: #f3f4f6;
-    color: #374151;
-  }
-
-  .delete-btn {
-    background: none;
-    border: none;
-    color: #dc2626;
-    padding: 4px;
-    cursor: pointer;
-    border-radius: 4px;
-    transition: all 0.2s ease;
-    font-size: 12px;
-  }
-
-  .delete-btn:hover {
-    background: #fef2f2;
-    color: #b91c1c;
-  }
-
-  .line-details {
-    padding: 0 16px 12px 16px;
-    background: #f8fafc;
-    border-top: 1px solid #e5e7eb;
-  }
-
-  .detail-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-    padding: 8px 0;
-  }
-
-  .detail-pair {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .detail-label {
-    font-size: 13px;
-    color: #6b7280;
-    font-weight: 500;
-  }
-
-  .detail-value {
-    font-size: 14px;
-    font-weight: 600;
-    color: #374151;
-    background: #f3f4f6;
-    padding: 2px 8px;
-    border-radius: 4px;
-  }
-
-  .empty-state {
-    text-align: center;
-    padding: 40px 20px;
-    color: #6b7280;
-  }
-
-  .empty-icon {
-    font-size: 48px;
-    color: #d1d5db;
-    margin-bottom: 16px;
-  }
-
-  .empty-title {
-    font-size: 18px;
-    font-weight: 600;
-    color: #374151;
-    margin-bottom: 8px;
-  }
-
-  .empty-description {
-    font-size: 14px;
-    color: #6b7280;
-    margin: 0;
-    line-height: 1.5;
-  }
-
-  @@media (max-width: 768px) {
-    .line-summary {
-      padding: 10px 12px;
-    }
-    
-    .line-main-info {
-      gap: 6px;
-    }
-    
-    .account-title {
-      font-size: 14px;
-    }
-    
-    .detail-row {
-      flex-direction: column;
-      gap: 12px;
-    }
-    
-    .line-details {
-      padding: 0 12px 8px 12px;
-    }
-  }
-
-  /* دیالوگ استایل */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1050;
-    backdrop-filter: blur(2px);
-  }
-
-  .modal-dialog {
-    background: white;
-    border-radius: 12px;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-    max-width: 500px;
-    width: 90%;
-    max-height: 90vh;
-    overflow: hidden;
-    animation: modalSlideIn 0.3s ease-out;
-  }
-
-  @@keyframes modalSlideIn {
-    from {
-      opacity: 0;
-      transform: translateY(-20px) scale(0.95);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  .modal-header {
-    padding: 20px 24px 16px;
-    border-bottom: 1px solid #e5e7eb;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .modal-title {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-    color: #111827;
-    display: flex;
-    align-items: center;
-  }
-
-  .btn-close {
-    background: none;
-    border: none;
-    padding: 8px;
-    border-radius: 6px;
-    color: #6b7280;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-
-  .btn-close:hover {
-    background: #f3f4f6;
-    color: #374151;
-  }
-
-  .modal-body {
-    padding: 24px;
-  }
-
-  .modal-footer {
-    padding: 16px 24px 24px;
-    display: flex;
-    gap: 12px;
-    justify-content: flex-end;
-  }
-
-  @@media (max-width: 768px) {
-    .modal-overlay {
-      align-items: flex-end;
-    }
-    
-    .modal-dialog {
-      width: 100%;
-      margin: 0;
-      border-radius: 16px 16px 0 0;
-      max-height: 80vh;
-      animation: bottomSheetIn 0.28s ease-out;
-      will-change: transform, opacity;
-    }
-    
-    .modal-footer {
-      flex-direction: column-reverse;
-    }
-    
-    .modal-footer .ds-button {
-      width: 100%;
-    }
-  }
-
-  /* Bottom sheet slide-in animation for mobile */
-  @@keyframes bottomSheetIn {
-    0% {
-      opacity: 0;
-      transform: translateY(16px);
-    }
-    100% {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .alert {
-    padding: 12px 16px;
-    border-radius: 8px;
-    border: 1px solid;
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .alert-warning {
-    background-color: #fef3c7;
-    border-color: #f59e0b;
-    color: #92400e;
-  }
-
-  .text-danger {
-    color: #dc2626 !important;
-  }
-
-  .text-muted {
-    color: #6b7280 !important;
-  }
-
-  .small {
-    font-size: 0.875rem;
-  }
-</style>
-
-<!-- دیالوگ افزودن الگوی جدید -->
-@if (showNewTemplateDialog)
-{
-  <div class="modal-overlay" @onclick="@(() => showNewTemplateDialog = false)">
-    <div class="modal-dialog" @onclick:stopPropagation="true">
-      <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="fas fa-plus me-2"></i>
-          ایجاد الگوی جدید
-        </h5>
-        <button type="button" class="btn-close" @onclick="@(() => showNewTemplateDialog = false)">
-          <i class="fas fa-times"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <DsInput Label="نام الگو" 
-                 Value="@newTemplateName" 
-                 ValueChanged="@((value) => newTemplateName = value)"
-                 Placeholder="نام الگوی حسابداری را وارد کنید"
-                 HelperText="نام منحصربه‌فرد برای الگوی حسابداری انتخاب کنید" />
-        <div class="mt-3">
-          <DsDropdown Label="دسته الگو"
-                      Placeholder="انتخاب دسته"
-                      Items="@templateCategoryItems"
-                      Value="@(newTemplateCategoryCode?.ToString())"
-                      ValueChanged="@HandleNewTemplateCategoryChange" />
-        </div>
-      </div>
-      <div class="modal-footer">
-        <DsButton Variant="secondary" 
-                  OnClick="@(() => { showNewTemplateDialog = false; newTemplateName = string.Empty; })">
-          انصراف
-        </DsButton>
-        <DsButton Variant="primary" 
-                  Disabled="@(string.IsNullOrWhiteSpace(newTemplateName))"
-                  OnClick="@CreateTemplateFromDialog">
-          <i class="fas fa-check me-2"></i>
-          ایجاد الگو
-        </DsButton>
-      </div>
-    </div>
-  </div>
-}
-
-<!-- دیالوگ تأیید حذف الگو -->
-@if (showDeleteTemplateDialog)
-{
-  <div class="modal-overlay" @onclick="@(() => showDeleteTemplateDialog = false)">
-    <div class="modal-dialog" @onclick:stopPropagation="true">
-      <div class="modal-header">
-        <h5 class="modal-title text-danger">
-          <i class="fas fa-exclamation-triangle me-2"></i>
-          تأیید حذف الگو
-        </h5>
-        <button type="button" class="btn-close" @onclick="@(() => showDeleteTemplateDialog = false)">
-          <i class="fas fa-times"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="alert alert-warning mb-3">
-          <i class="fas fa-exclamation-triangle me-2"></i>
-          <strong>هشدار:</strong> این عمل غیرقابل بازگشت است!
-        </div>
-        <p class="mb-3">
-          آیا مطمئن هستید که می‌خواهید الگو 
-          <strong>"@selectedTemplateName"</strong> 
-          را به همراه تمام خطوط آن حذف کنید؟
-        </p>
-        <div class="text-muted small">
-          <i class="fas fa-info-circle me-1"></i>
-          تمام خطوط مرتبط با این الگو نیز حذف خواهند شد.
-        </div>
-      </div>
-      <div class="modal-footer">
-        <DsButton Variant="secondary" 
-                  OnClick="@(() => showDeleteTemplateDialog = false)">
-          انصراف
-        </DsButton>
-        <DsButton Variant="danger" 
-                  OnClick="@DeleteTemplate">
-          <i class="fas fa-trash me-2"></i>
-          حذف قطعی
-        </DsButton>
-      </div>
-    </div>
-  </div>
-}
-</div>
-
-<!-- FAB Navigation -->
-<DsFabNavigation @bind-IsOpen="fabMenuOpen" />

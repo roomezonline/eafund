@@ -204,6 +204,7 @@ builder.Services.AddScoped<DepositInterestPostingService>();
 builder.Services.AddScoped<FiscalYearService>();
 builder.Services.AddScoped<FiscalYearContext>();
 builder.Services.AddScoped<FiscalYearRangeProvider>();
+builder.Services.AddScoped<ReceiptAllocationPlanner>();
 builder.Services.AddScoped<ProfitLossService>();
 builder.Services.AddScoped<SmsPanelRepository>();
 builder.Services.AddScoped<SmsSendService>();
@@ -218,7 +219,6 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddHostedService<NotificationDispatcherHostedService>();
 builder.Services.AddHostedService<AutomaticLoanReminderHostedService>();
 builder.Services.AddScoped<LoadingService>();
-builder.Services.AddScoped<InstallPromptService>();
 builder.Services.AddScoped<DatabaseMigrationService>();
 builder.Services.AddScoped<MiniBank.Web.Infrastructure.ConstraintFixService>();
 builder.Services.AddScoped<MiniBank.Web.Components.DesignSystem.DsToastService>();
@@ -1931,6 +1931,7 @@ app.MapPost("/api/posting-templates/{templateId:int}/preview", async (
     var lines = (await templateRepo.GetLinesAsync(templateId)).Select(l => (
         LineNo: l.LineNo,
         AccountId: l.AccountId,
+        SubsidiaryAccountId: l.SubsidiaryAccountId,
         OperationalAccountId: l.OperationalAccountId,
         Side: l.Side,
         AmountSource: l.AmountSource,
@@ -1943,8 +1944,8 @@ app.MapPost("/api/posting-templates/{templateId:int}/preview", async (
     decimal GetAmount(byte src, decimal? fixedAmount = null) => src switch
     {
         1 => req.AmountTotal,
-        2 => req.AmountPrincipal ?? 0m,
-        3 => req.AmountInterest ?? 0m,
+        2 or 9 => req.AmountPrincipal ?? 0m,
+        3 or 10 => req.AmountInterest ?? 0m,
         4 => req.AmountFee ?? 0m,
         5 => req.AmountTax ?? 0m,
         6 => req.AmountPenalty ?? 0m,
@@ -1955,7 +1956,7 @@ app.MapPost("/api/posting-templates/{templateId:int}/preview", async (
 
     // Show template GL accounts exactly as defined in template lines
     var allAccountIds = lines
-        .Select(l => l.AccountId)
+        .Select(l => l.SubsidiaryAccountId ?? l.AccountId)
         .Distinct()
         .ToArray();
     
@@ -1973,7 +1974,7 @@ app.MapPost("/api/posting-templates/{templateId:int}/preview", async (
         var amt = GetAmount(l.AmountSource, l.FixedAmount);
         if (amt == 0) continue;
         
-        var accId = l.AccountId;
+        var accId = l.SubsidiaryAccountId ?? l.AccountId;
         var (code, name) = accounts.TryGetValue(accId, out var info) ? info : ("", "");
         var debit = l.Side == 1 ? amt : 0m;
         var credit = l.Side == 2 ? amt : 0m;

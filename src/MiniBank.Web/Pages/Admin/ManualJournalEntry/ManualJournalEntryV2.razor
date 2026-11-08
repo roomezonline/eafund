@@ -20,6 +20,11 @@
 @inject DsToastService Toast
 @inject MiniBank.Web.Infrastructure.Repositories.FiscalYearRepository FiscalYearRepo
 @inject MiniBank.Web.Services.FiscalYearRangeProvider FiscalRange
+@inject MiniBank.Web.Infrastructure.Repositories.PostingTemplateRepository PTRepo
+@inject MiniBank.Web.Services.ReceiptAllocationPlanner AllocationPlanner
+@inject MiniBank.Web.Infrastructure.Repositories.HouseholdReceiptAllocationRepository AllocationRepo
+@inject MiniBank.Web.Services.MemberService MemberService
+@inject MiniBank.Web.Services.MemberFinancialSnapshotService MemberFinancial
 
 <PageTitle>صدور سند حسابداری چند مرحله‌ای</PageTitle>
 
@@ -938,6 +943,288 @@
         width: 100%;
     }
 
+    .household-member-hint {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        margin-top: 8px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.8;
+    }
+
+    .household-member-hint.hint-single {
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #065f46;
+    }
+
+    .household-member-hint.hint-multi {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+    }
+
+    .allocation-plan-card {
+        background: #ffffff;
+        border: 1px solid #c7d2fe;
+        border-radius: 16px;
+        padding: 10px;
+    }
+
+    .allocation-plan-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+    }
+
+    .allocation-plan-title {
+        font-size: 12px;
+        font-weight: 900;
+        color: #1e1b4b;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .allocation-plan-title i { color: #4f46e5; }
+
+    .allocation-plan-hint {
+        font-size: 11px;
+        color: #475569;
+        line-height: 1.9;
+        margin-bottom: 8px;
+    }
+
+    .allocation-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 8px;
+        /* کادر خط‌چین سورمه‌ای برای جدا شدن واضح ردیف‌ها در موبایل */
+        border: 1.5px dashed #1e3a8a;
+        border-radius: 12px;
+        background: #f5f8ff;
+        margin-bottom: 10px;
+    }
+
+    .allocation-row-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 140px;
+        flex: 1 1 140px;
+    }
+
+    .allocation-amount-cell {
+        flex: 1 1 220px;
+    }
+
+    .allocation-amount-line {
+        display: flex;
+        align-items: stretch;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .allocation-amount-line input[type="text"] {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .allocation-row-cell .allocation-label {
+        font-size: 10px;
+        font-weight: 800;
+        color: #334155;
+        text-align: center;
+    }
+
+    .allocation-row-cell input[type="text"] {
+        text-align: center;
+        padding: 6px 8px;
+        font-size: 0.9em;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+    }
+
+    .allocation-row-cell .allocation-mode {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-size: 10px;
+        color: #475569;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .allocation-member-snapshot {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px;
+        margin-top: 2px;
+    }
+
+    .allocation-member-snapshot-item {
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #334155;
+        font-size: 10px;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .allocation-member-snapshot-item.allocation-member-snapshot-principal {
+        background: #fef2f2;
+        border-color: #fecaca;
+        color: #b91c1c;
+    }
+
+    .allocation-member-snapshot-item.allocation-member-snapshot-interest {
+        background: #eff6ff;
+        border-color: #bfdbfe;
+        color: #1d4ed8;
+    }
+
+    .allocation-member-snapshot-item.allocation-member-snapshot-total {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #065f46;
+    }
+
+    /* در موبایل ردیف تخصیص به یک ستون تمام‌عرض تبدیل می‌شود تا چیدمان نامنظم نشود */
+    @@media (max-width: 768px) {
+        .allocation-row {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+            padding: 10px;
+        }
+
+        .allocation-row-cell,
+        .allocation-amount-cell {
+            flex: 0 0 auto;
+            min-width: 0;
+            width: 100%;
+        }
+
+        .allocation-member-snapshot {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .allocation-member-snapshot-item {
+            text-align: center;
+        }
+    }
+
+    .allocation-row-remove {
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #b91c1c;
+        border-radius: 10px;
+        padding: 6px 10px;
+        cursor: pointer;
+        font-weight: 800;
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .allocation-add-btn {
+        border: 1px dashed #6366f1;
+        background: #eef2ff;
+        color: #3730a3;
+        border-radius: 10px;
+        padding: 7px 12px;
+        font-weight: 800;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    /* دکمه افزودن ردیف بلافاصله زیر آخرین ردیف تا در موبایل نیاز به اسکرول به بالا نباشد */
+    .allocation-add-btn-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 100%;
+        margin: 2px 0 8px;
+        padding: 9px 12px;
+    }
+
+    .allocation-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 6px;
+    }
+
+    .allocation-summary-pill {
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #0f172a;
+    }
+
+    .allocation-summary-pill.allocation-summary-loan {
+        background: #eef2ff;
+        border-color: #c7d2fe;
+        color: #3730a3;
+    }
+
+    .allocation-summary-pill.allocation-summary-deposit {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #065f46;
+    }
+
+    .allocation-msg {
+        margin-top: 6px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.9;
+    }
+
+    .allocation-msg-error {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #991b1b;
+        white-space: pre-line;
+    }
+
+    .allocation-msg-warning {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        white-space: pre-line;
+    }
+
+    .allocation-empty {
+        padding: 10px;
+        border: 1px dashed #cbd5e1;
+        border-radius: 12px;
+        text-align: center;
+        font-size: 11px;
+        color: #64748b;
+        margin-bottom: 8px;
+    }
+
     .stage1-field-card .form-input,
     .stage1-field-card .form-select,
     .stage1-field-card .ds-dropdown,
@@ -1486,7 +1773,7 @@
                     <div class="field-label">تاریخ</div>
                     <div class="field-control">
                         <div class="date-field-large">
-                            <DsJalaliDatePicker Value="@selectedDateString" ValueChanged="@((string? value) => selectedDateString = value ?? string.Empty)" Placeholder="" />
+                            <DsJalaliDatePicker Value="@selectedDateString" ValueChanged="@((string? value) => { selectedDateString = value ?? string.Empty; MarkStage1Dirty(); })" Placeholder="" />
                         </div>
                     </div>
                 </div>
@@ -1507,10 +1794,55 @@
                     <div class="field-control">
                         <DsDropdown Placeholder="لطفاً ابتدا نوع سند را انتخاب کنید" 
                                   Value="@selectedTransactionType" 
-                                  ValueChanged="@((string? value) => selectedTransactionType = value ?? string.Empty)" 
+                                  ValueChanged="@((string? value) => { selectedTransactionType = value ?? string.Empty; MarkStage1Dirty(); })" 
                                   Searchable="true" 
                                   Disabled="string.IsNullOrEmpty(selectedDocumentType)"
                                   Items="@ReceiptDataService.GetTransactionTypeItems(selectedDocumentType)" />
+                    </div>
+                </div>
+
+                @if (!editingReceiptId.HasValue)
+                {
+                    <div class="stage1-field-card">
+                        <div class="field-label">الگوی حسابداری</div>
+                        <div class="field-control">
+                            <DsDropdown Placeholder="بدون الگو (ثبت دستی)"
+                                      Value="@selectedTemplateMode"
+                                      ValueChanged="OnTemplateModeChanged"
+                                      Searchable="false"
+                                      Items="@postingTemplateItems"
+                                      HelperText="@(selectedTemplateMode == TemplateModeAllocation
+                                          ? (isFamilyDisabled
+                                              ? "الگوی عمومی را از فهرست پایین انتخاب کنید؛ خطوط آن در مرحله دوم بارگذاری می‌شود."
+                                              : "اعضا و الگوها را در کادر پایین مشخص کنید؛ تا افزودن حداقل یک ردیف، مرحله دوم فعال نمی‌شود.")
+                                          : "خطوط مرحله دوم دستی ثبت می‌شود؛ الگو و تفضیلی را خودتان انتخاب می‌کنید.")" />
+                        </div>
+                    </div>
+                }
+
+                @if (ShouldShowGeneralTemplatePicker())
+                {
+                    <div class="stage1-field-card" id="generalTemplateRow">
+                        <div class="field-label">الگوی حسابداری</div>
+                        <div class="field-control">
+                            <DsDropdown Placeholder="انتخاب الگو..."
+                                      Value="@selectedGeneralTemplateId"
+                                      ValueChanged="OnGeneralTemplateChanged"
+                                      Searchable="true"
+                                      SearchPlaceholder="جستجوی الگوی عمومی..."
+                                      Items="@generalTemplateItems" />
+                        </div>
+                        <div class="household-member-hint hint-single">
+                            <i class="fas fa-wand-magic-sparkles"></i>
+                            <span>خطوط این الگو در مرحله دوم بارگذاری می‌شود و مبلغ کل سند روی خطوط «مبلغ کل» اعمال می‌گردد.</span>
+                        </div>
+                    </div>
+                }
+
+                <div class="stage1-field-card">
+                    <div class="field-label">مبلغ کل سند</div>
+                    <div class="field-control">
+                        <input type="text" class="form-input amount-input" placeholder="مبلغ را وارد کنید" inputmode="numeric" pattern="[0-9,]*" autocomplete="on" name="mje.stage1.amountTotal" style="text-align: center; font-weight: bold; font-size: 1.8em;" value="@amountTotalInput" @oninput="OnAmountTotalInput" />
                     </div>
                 </div>
 
@@ -1519,24 +1851,170 @@
                     <div class="field-control">
                         <DsDropdown @key="familyDropdownKey" Placeholder="لطفاً خانوار را انتخاب کنید" 
                                   Value="@selectedFamily" 
-                                  ValueChanged="@((string? value) => selectedFamily = value ?? string.Empty)" 
+                                  ValueChanged="OnHouseholdSelected" 
                                   Searchable="true" 
                                   Disabled="@isFamilyDisabled"
                                   Items="@householdItems" />
                     </div>
+                    @if (!isFamilyDisabled && selectedHouseholdMemberCount.HasValue)
+                    {
+                        @if (selectedHouseholdMemberCount.Value == 1)
+                        {
+                            <div class="household-member-hint hint-single">
+                                <i class="fas fa-user-check"></i>
+                                <span>خانوار تک‌عضو است؛ تفضیلی عضو در مرحله دوم خودکار انتخاب می‌شود.</span>
+                            </div>
+                        }
+                        else if (selectedHouseholdMemberCount.Value > 1)
+                        {
+                            <div class="household-member-hint hint-multi">
+                                <i class="fas fa-user-group"></i>
+                                <span>خانوار @selectedHouseholdMemberCount عضو دارد؛ تفضیلی عضو را در مرحله دوم دستی انتخاب کنید.</span>
+                            </div>
+                        }
+                    }
                 </div>
+
+                @if (ShouldShowAllocationPlanner())
+                {
+                    <div class="stage1-field-card allocation-plan-card" id="allocationPlanCard">
+                        <div class="allocation-plan-head">
+                            <div class="allocation-plan-title">
+                                <i class="fas fa-layer-group"></i>
+                                <span>تخصیص چندالگویی اعضای خانوار</span>
+                            </div>
+                            <button type="button" class="allocation-add-btn" @onclick="AddAllocationRow">
+                                <i class="fas fa-plus"></i> افزودن ردیف
+                            </button>
+                        </div>
+
+                        <div class="allocation-plan-hint">
+                            اختیاری: مبلغ رسید را بین اعضا و الگوها تقسیم کنید. مبلغ دستی دقیقاً همان مقدار ثبت می‌شود.
+                            ردیف‌های بدون مبلغ: اول وام پرداخت می‌شود (اصل + سود + جریمه تاخیر) و باقیمانده به‌صورت مساوی
+                            بین ردیف‌های سپرده تقسیم می‌شود. تیک «باقیمانده» کل مانده را به همان ردیف می‌دهد.
+                            برای ادامه به مرحله دوم، حداقل یک ردیف با عضو و الگو اضافه کنید.
+                        </div>
+
+                        @if (allocationRows.Count == 0)
+                        {
+                            <div class="allocation-empty">
+                                هنوز ردیفی تعریف نشده است. با «افزودن ردیف» عضو، الگو و مبلغ را مشخص کنید.
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var row in allocationRows)
+                            {
+                                var rowIsLoan = IsLoanAllocationRow(row);
+                                <div class="allocation-row" @key="row.RowId">
+                                    <div class="allocation-row-cell">
+                                        <div class="allocation-label">عضو</div>
+                                        <DsDropdown Placeholder="انتخاب عضو..."
+                                                    Value="@row.MemberId"
+                                                    ValueChanged="@((string? value) => OnAllocationMemberChanged(row, value))"
+                                                    Searchable="true"
+                                                    SearchPlaceholder="جستجوی عضو..."
+                                                    Items="@allocationMemberItems" />
+                                        @if (GetAllocationMemberSnapshot(row.MemberId) is { } memberSnapshot)
+                                        {
+                                            <div class="allocation-member-snapshot">
+                                                <span class="allocation-member-snapshot-item allocation-member-snapshot-principal">اصل سپرده: @FormatMoney(memberSnapshot.NetPrincipal)</span>
+                                                <span class="allocation-member-snapshot-item allocation-member-snapshot-interest">سود سپرده: @FormatMoney(memberSnapshot.NetInterest)</span>
+                                                <span class="allocation-member-snapshot-item allocation-member-snapshot-total">خالص سپرده: @FormatMoney(memberSnapshot.TotalNet)</span>
+                                            </div>
+                                        }
+                                    </div>
+
+                                    <div class="allocation-row-cell">
+                                        <div class="allocation-label">الگوی حسابداری</div>
+                                        <DsDropdown Placeholder="انتخاب الگو..."
+                                                    Value="@row.TemplateId"
+                                                    ValueChanged="@((string? value) => OnAllocationTemplateChanged(row, value))"
+                                                    Searchable="true"
+                                                    SearchPlaceholder="جستجوی الگو..."
+                                                    Items="@allocationTemplateItems" />
+                                    </div>
+
+                                    <div class="allocation-row-cell allocation-amount-cell">
+                                        <div class="allocation-label">مبلغ (ریال)</div>
+                                        <div class="allocation-amount-line">
+                                            <input type="text"
+                                                   inputmode="numeric"
+                                                   value="@row.AmountText"
+                                                   placeholder="@(rowIsLoan ? "خالی = مانده کامل وام" : (row.IsRemainder ? "باقیمانده خودکار" : "خالی = سهم مساوی"))"
+                                                   disabled="@row.IsRemainder"
+                                                   @oninput="(ChangeEventArgs e) => OnAllocationAmountChanged(row, e.Value?.ToString())" />
+                                            <button type="button" class="allocation-row-remove" title="حذف ردیف"
+                                                    @onclick="() => RemoveAllocationRow(row)">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                        <label class="allocation-mode">
+                                            @if (rowIsLoan)
+                                            {
+                                                <i class="fas fa-calculator"></i>
+                                                <span>@(string.IsNullOrWhiteSpace(row.AmountText) ? "محاسبه خودکار وام" : "مبلغ دستی وام")</span>
+                                            }
+                                            else
+                                            {
+                                                <input type="checkbox"
+                                                       checked="@row.IsRemainder"
+                                                       @onchange="(ChangeEventArgs e) => OnAllocationRemainderChanged(row, e.Value?.ToString())" />
+                                                <span>باقیمانده</span>
+                                            }
+                                        </label>
+                                    </div>
+                                </div>
+                            }
+
+                            <button type="button" class="allocation-add-btn allocation-add-btn-bottom" @onclick="AddAllocationRow">
+                                <i class="fas fa-plus"></i> افزودن ردیف
+                            </button>
+
+                            @if (allocationPreview != null)
+                            {
+                                <div class="allocation-summary">
+                                    <span class="allocation-summary-pill">کل رسید: @FormatMoney(allocationPreview.TotalAmount)</span>
+                                    <span class="allocation-summary-pill allocation-summary-loan">وام: @FormatMoney(allocationPreview.Allocations.Where(a => a.Kind == PostingTemplateClassifier.Kind.Loan).Sum(a => a.Amount))</span>
+                                    <span class="allocation-summary-pill allocation-summary-deposit">سپرده: @FormatMoney(allocationPreview.Allocations.Where(a => a.Kind != PostingTemplateClassifier.Kind.Loan).Sum(a => a.Amount))</span>
+                                    <span class="allocation-summary-pill">باقیمانده: @FormatMoney(allocationPreview.RemainderAmount)</span>
+                                    @if (allocationPreview.PenaltyAmount > 0)
+                                    {
+                                        <span class="allocation-summary-pill allocation-summary-loan">جریمه تاخیر: @FormatMoney(allocationPreview.PenaltyAmount)</span>
+                                    }
+                                </div>
+                            }
+                            else if (allocationsLoading)
+                            {
+                                <div class="allocation-empty">در حال محاسبه تخصیص...</div>
+                            }
+
+                            @if (allocationPreview != null && allocationPreview.Errors.Count > 0)
+                            {
+                                <div class="allocation-msg allocation-msg-error">
+                                    @foreach (var error in allocationPreview.Errors)
+                                    {
+                                        <div><i class="fas fa-circle-exclamation"></i> @error</div>
+                                    }
+                                </div>
+                            }
+                            else if (allocationPreview != null && allocationPreview.Warnings.Count > 0)
+                            {
+                                <div class="allocation-msg allocation-msg-warning">
+                                    @foreach (var warning in allocationPreview.Warnings)
+                                    {
+                                        <div><i class="fas fa-triangle-exclamation"></i> @warning</div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
 
                 <div class="stage1-field-card">
                     <div class="field-label">پرداخت/دریافت کننده</div>
                     <div class="field-control">
-                        <input type="text" style=" text-align: center;" class="form-input" placeholder="نام طرف حساب را وارد کنید" autocomplete="on" name="mje.stage1.counterpartyName" data-history-key="mje.stage1.counterpartyName" data-history-mode="commit" data-history-ui="panel" @bind="counterpartyName" />
-                    </div>
-                </div>
-
-                <div class="stage1-field-card">
-                    <div class="field-label">مبلغ کل سند</div>
-                    <div class="field-control">
-                        <input type="text" class="form-input amount-input" placeholder="مبلغ را وارد کنید" inputmode="numeric" pattern="[0-9,]*" autocomplete="on" name="mje.stage1.amountTotal" style="text-align: center; font-weight: bold; font-size: 1.8em;" @bind="amountTotalInput" />
+                        <input type="text" style=" text-align: center;" class="form-input" placeholder="نام طرف حساب را وارد کنید" autocomplete="on" name="mje.stage1.counterpartyName" data-history-key="mje.stage1.counterpartyName" data-history-mode="commit" data-history-ui="panel" value="@counterpartyName" @oninput="@((ChangeEventArgs e) => { counterpartyName = e.Value?.ToString() ?? string.Empty; MarkStage1Dirty(); })" />
                     </div>
                 </div>
 
@@ -1545,7 +2023,7 @@
                     <div class="field-control">
                         <DsDropdown Placeholder="لطفاً انتخاب کنید" 
                                   Value="@selectedChannel" 
-                                  ValueChanged="@((string? value) => selectedChannel = value ?? string.Empty)" 
+                                  ValueChanged="@((string? value) => { selectedChannel = value ?? string.Empty; MarkStage1Dirty(); })" 
                                   Searchable="false"
                                   Items="@ReceiptDataService.GetChannelItems()" />
                     </div>
@@ -1554,7 +2032,7 @@
                 <div class="stage1-field-card">
                     <div class="field-label">شرح سند</div>
                     <div class="field-control">
-                        <input type="text" class="form-input" placeholder=" اختیاری: توضیحات / شرح سند " style="color: #085f2eff;text-align: center;" autocomplete="on" name="mje.stage1.documentNotes" data-history-key="mje.stage1.documentNotes" data-history-mode="commit" data-history-ui="panel" @bind-value="documentNotes" @bind-value:event="oninput" />
+                        <input type="text" class="form-input" placeholder=" اختیاری: توضیحات / شرح سند " style="color: #085f2eff;text-align: center;" autocomplete="on" name="mje.stage1.documentNotes" data-history-key="mje.stage1.documentNotes" data-history-mode="commit" data-history-ui="panel" value="@documentNotes" @oninput="@((ChangeEventArgs e) => { documentNotes = e.Value?.ToString() ?? string.Empty; MarkStage1Dirty(); })" />
                     </div>
                 </div>
             </div>
@@ -2073,6 +2551,25 @@
     private string selectedTransactionType = "";
     private string selectedFamily = "";
     private string selectedChannel = "";
+    // حالت ثبت: بدون الگو (دستی) یا طبق الگوهای حسابداری (تخصیص چندالگویی)
+    private const string TemplateModeNone = "none";
+    private const string TemplateModeAllocation = "allocation";
+    private string selectedTemplateMode = TemplateModeNone;
+    private int? selectedHouseholdMemberCount = null;
+    private List<Member> householdMembers = new();
+    private List<DsDropdown.DsDropdownItem> allocationMemberItems = new();
+    private Dictionary<long, MemberFinancialSnapshot> allocationMemberSnapshots = new();
+    private List<DsDropdown.DsDropdownItem> allocationTemplateItems = new();
+    private List<DsDropdown.DsDropdownItem> generalTemplateItems = new();
+    private string selectedGeneralTemplateId = string.Empty;
+    private readonly Dictionary<int, PostingTemplateClassifier.Kind> allocationTemplateKinds = new();
+    private List<Stage1AllocationRow> allocationRows = new();
+    private bool receiptHasAllocationPlan = false;
+    private ReceiptAllocationPlan? allocationPreview;
+    private bool allocationsLoading = false;
+    private int _allocationRowSeed = 0;
+    private CancellationTokenSource? _allocationPreviewCts;
+    private List<DsDropdown.DsDropdownItem> postingTemplateItems = new();
     private bool isFamilyDisabled = false;
 
     // Journal History Properties
@@ -2147,7 +2644,13 @@
         selectedDocumentType = value ?? "";
         selectedTransactionType = "";
         selectedFamily = "";
+
+        // تغییر نوع سند فرم را از رسید در انتظار جدا می‌کند؛ پیش‌نویس همان رسید دیگر
+        // معتبر نیست و نباید در بازیابی بعدی روی داده دیتابیس بنشیند.
+        var detachedReceiptDraftKey = currentPendingReceiptId.HasValue ? Stage1DraftKey : null;
         currentPendingReceiptId = null;
+        if (detachedReceiptDraftKey is not null)
+            _ = RemoveStage1DraftAsync(detachedReceiptDraftKey);
         
         // Update family disabled state
         isFamilyDisabled = selectedDocumentType != "1";
@@ -2157,13 +2660,662 @@
             selectedFamily = "";
         }
 
+        selectedHouseholdMemberCount = null;
+        householdMembers = new List<Member>();
+        allocationMemberItems = new List<DsDropdown.DsDropdownItem>();
+        allocationMemberSnapshots = new Dictionary<long, MemberFinancialSnapshot>();
+        allocationRows.Clear();
+        allocationPreview = null;
+        selectedGeneralTemplateId = string.Empty;
+        _allocationPreviewCts?.Cancel();
         familyDropdownKey++;
+        MarkStage1Dirty();
+    }
+
+    private async Task OnHouseholdSelected(string? value)
+    {
+        selectedFamily = value ?? string.Empty;
+        await LoadHouseholdMembersAsync();
+
+        allocationRows.Clear();
+        allocationPreview = null;
+        _allocationPreviewCts?.Cancel();
+        MarkStage1Dirty();
+    }
+
+    private async Task LoadHouseholdMembersAsync()
+    {
+        householdMembers = new List<Member>();
+        allocationMemberItems = new List<DsDropdown.DsDropdownItem>();
+        allocationMemberSnapshots = new Dictionary<long, MemberFinancialSnapshot>();
+        selectedHouseholdMemberCount = null;
+
+        if (isFamilyDisabled)
+            return;
+
+        if (!long.TryParse(selectedFamily, out var householdId) || householdId <= 0)
+            return;
+
+        try
+        {
+            var members = await MemberService.GetAsync(isActive: true, householdId: householdId);
+            householdMembers = members.OrderBy(m => m.MemberId).ToList();
+            selectedHouseholdMemberCount = householdMembers.Count;
+            allocationMemberItems = householdMembers
+                .Select(m => new DsDropdown.DsDropdownItem
+                {
+                    Value = m.MemberId.ToString(),
+                    Text = string.IsNullOrWhiteSpace(m.FullName)
+                        ? m.MemberId.ToString()
+                        : $"{m.FullName} ({m.MemberId})"
+                })
+                .ToList();
+
+            await LoadAllocationMemberSnapshotsAsync();
+        }
+        catch
+        {
+            householdMembers = new List<Member>();
+            allocationMemberItems = new List<DsDropdown.DsDropdownItem>();
+            allocationMemberSnapshots = new Dictionary<long, MemberFinancialSnapshot>();
+            selectedHouseholdMemberCount = null;
+        }
+    }
+
+    // مانده سپرده اعضا از همان منبع مرحله دوم (MemberFinancialSnapshotService) خوانده می‌شود:
+    // خالص اصل = بستانکار اصل - بدهکار اصل، خالص سود = بستانکار سود - بدهکار سود، جمع = خالص اصل + خالص سود.
+    private async Task LoadAllocationMemberSnapshotsAsync()
+    {
+        allocationMemberSnapshots = new Dictionary<long, MemberFinancialSnapshot>();
+        if (householdMembers.Count == 0)
+            return;
+
+        try
+        {
+            var codeByMember = new Dictionary<long, string>();
+            foreach (var member in householdMembers)
+            {
+                var subsidiary = await AccountsRepo.GetSubsidiaryByMemberIdAsync(member.MemberId, includeInactive: true);
+                var code = (subsidiary?.Code ?? string.Empty).Trim();
+                if (code.Length > 0)
+                    codeByMember[member.MemberId] = code;
+            }
+
+            if (codeByMember.Count == 0)
+                return;
+
+            var snapshots = await MemberFinancial.GetSnapshotsByMemberCodesAsync(codeByMember.Values);
+            foreach (var (memberId, code) in codeByMember)
+            {
+                if (snapshots.TryGetValue(code, out var snapshot))
+                    allocationMemberSnapshots[memberId] = snapshot;
+            }
+        }
+        catch
+        {
+            allocationMemberSnapshots = new Dictionary<long, MemberFinancialSnapshot>();
+        }
+    }
+
+    private MemberFinancialSnapshot? GetAllocationMemberSnapshot(string? memberId)
+        => long.TryParse(memberId, out var id) && allocationMemberSnapshots.TryGetValue(id, out var snapshot)
+            ? snapshot
+            : null;
+
+    private void OnTemplateModeChanged(string? value)
+    {
+        selectedTemplateMode = value == TemplateModeAllocation ? TemplateModeAllocation : TemplateModeNone;
+
+        if (selectedTemplateMode == TemplateModeAllocation && allocationRows.Count > 0)
+            ScheduleAllocationPreview();
+        else
+            allocationPreview = null;
+
+        MarkStage1Dirty();
+    }
+
+    private bool ShouldShowAllocationPlanner()
+        => selectedTemplateMode == TemplateModeAllocation
+           && selectedDocumentType == "1"
+           && !isFamilyDisabled
+           && selectedHouseholdMemberCount.HasValue
+           && selectedHouseholdMemberCount.Value > 0;
+
+    // اسناد غیراعضایی (عمومی) الگوی خودشان را دارند؛ برای این اسناد ردیف عضو معنا ندارد.
+    private bool ShouldShowGeneralTemplatePicker()
+        => selectedTemplateMode == TemplateModeAllocation
+           && isFamilyDisabled;
+
+    private void OnGeneralTemplateChanged(string? value)
+    {
+        selectedGeneralTemplateId = value ?? string.Empty;
+        MarkStage1Dirty();
+    }
+
+    private void AddAllocationRow()
+    {
+        allocationRows.Add(new Stage1AllocationRow
+        {
+            RowId = ++_allocationRowSeed,
+            MemberId = householdMembers.Count == 1
+                ? householdMembers[0].MemberId.ToString()
+                : string.Empty
+        });
+
+        ScheduleAllocationPreview();
+        MarkStage1Dirty();
+    }
+
+    private void RemoveAllocationRow(Stage1AllocationRow row)
+    {
+        allocationRows.Remove(row);
+        ScheduleAllocationPreview();
+        MarkStage1Dirty();
+    }
+
+    private void OnAllocationMemberChanged(Stage1AllocationRow row, string? value)
+    {
+        if (row is null) return;
+        row.MemberId = value ?? string.Empty;
+        ScheduleAllocationPreview();
+        MarkStage1Dirty();
+    }
+
+    private void OnAllocationTemplateChanged(Stage1AllocationRow row, string? value)
+    {
+        if (row is null) return;
+        row.TemplateId = value ?? string.Empty;
+
+        if (IsLoanAllocationRow(row))
+        {
+            row.IsRemainder = false;
+        }
+
+        ScheduleAllocationPreview();
+        MarkStage1Dirty();
+    }
+
+    private void OnAmountTotalInput(ChangeEventArgs e)
+    {
+        amountTotalInput = FormatAmountDigits(e.Value?.ToString());
+
+        if (allocationRows.Count > 0)
+            ScheduleAllocationPreview();
+
+        MarkStage1Dirty();
+    }
+
+    private void OnAllocationAmountChanged(Stage1AllocationRow row, string? value)
+    {
+        if (row is null) return;
+        row.AmountText = FormatAmountDigits(value);
+        ScheduleAllocationPreview();
+        MarkStage1Dirty();
+    }
+
+    private void OnAllocationRemainderChanged(Stage1AllocationRow row, string? value)
+    {
+        if (row is null) return;
+        var isChecked = bool.TryParse(value, out var parsed) && parsed;
+
+        if (isChecked)
+        {
+            // فقط یک ردیف می‌تواند باقیمانده باشد.
+            foreach (var other in allocationRows.Where(r => r != row))
+                other.IsRemainder = false;
+
+            row.IsRemainder = true;
+            row.AmountText = string.Empty;
+        }
+        else
+        {
+            row.IsRemainder = false;
+        }
+
+        ScheduleAllocationPreview();
+        MarkStage1Dirty();
+    }
+
+    private bool IsLoanAllocationRow(Stage1AllocationRow row)
+    {
+        if (row is null || !int.TryParse(row.TemplateId, out var templateId))
+            return false;
+
+        return allocationTemplateKinds.TryGetValue(templateId, out var kind) &&
+               kind == PostingTemplateClassifier.Kind.Loan;
+    }
+
+    private void ScheduleAllocationPreview()
+    {
+        _allocationPreviewCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _allocationPreviewCts = cts;
+        _ = RunAllocationPreviewAsync(cts.Token);
+    }
+
+    private async Task RunAllocationPreviewAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(350, cancellationToken);
+            await InvokeAsync(RefreshAllocationPreviewAsync);
+        }
+        catch (TaskCanceledException)
+        {
+            // درخواست جدیدتر جای این محاسبه را گرفته است.
+        }
+        catch
+        {
+            // خطای پیش‌نمایش نباید مانع کار فرم شود.
+        }
+    }
+
+    private async Task RefreshAllocationPreviewAsync()
+    {
+        if (allocationRows.Count == 0)
+        {
+            allocationPreview = null;
+            allocationsLoading = false;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        allocationsLoading = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var total = ParseMoneyText(amountTotalInput);
+            var rows = BuildAllocationPlanRows();
+            allocationPreview = await AllocationPlanner.BuildAsync(
+                rows,
+                total,
+                ParseJalaliDateOrNow(selectedDateString).Date,
+                includePenalty: true);
+        }
+        catch
+        {
+            allocationPreview = null;
+        }
+        finally
+        {
+            allocationsLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private List<ReceiptAllocationPlanRow> BuildAllocationPlanRows()
+    {
+        var rows = new List<ReceiptAllocationPlanRow>();
+
+        for (var index = 0; index < allocationRows.Count; index++)
+        {
+            var row = allocationRows[index];
+            var templateId = int.TryParse(row.TemplateId, out var parsedTemplateId) ? parsedTemplateId : 0;
+            long? memberId = long.TryParse(row.MemberId, out var parsedMemberId) && parsedMemberId > 0
+                ? parsedMemberId
+                : null;
+            var amount = ParseMoneyText(row.AmountText);
+
+            byte amountMode;
+            if (row.IsRemainder)
+                amountMode = ReceiptAllocationModes.Remainder;
+            else if (IsLoanAllocationRow(row))
+                amountMode = amount > 0m ? ReceiptAllocationModes.Fixed : ReceiptAllocationModes.LoanAuto;
+            else
+                amountMode = amount > 0m ? ReceiptAllocationModes.Fixed : ReceiptAllocationModes.AmountShare;
+
+            rows.Add(new ReceiptAllocationPlanRow
+            {
+                SortOrder = index,
+                MemberId = memberId,
+                PostingTemplateId = templateId,
+                AmountMode = amountMode,
+                Amount = amount
+            });
+        }
+
+        return rows;
+    }
+
+    private async Task LoadAllocationsForReceiptAsync(long receiptId)
+    {
+        allocationRows.Clear();
+        receiptHasAllocationPlan = false;
+        allocationPreview = null;
+        _allocationPreviewCts?.Cancel();
+
+        try
+        {
+            var allocations = (await AllocationRepo.GetByReceiptAsync(receiptId)).ToList();
+
+            // تخصیص‌های سایر ماژول‌ها (بدون AmountMode) به این قابلیت مربوط نیستند.
+            if (allocations.Count == 0 || allocations.Any(a => !a.AmountMode.HasValue))
+                return;
+
+            receiptHasAllocationPlan = true;
+
+            foreach (var allocation in allocations.OrderBy(a => a.SortOrder))
+            {
+                allocationRows.Add(new Stage1AllocationRow
+                {
+                    RowId = ++_allocationRowSeed,
+                    MemberId = allocation.MemberId?.ToString() ?? string.Empty,
+                    TemplateId = allocation.PostingTemplateId?.ToString() ?? string.Empty,
+                    AmountText = allocation.AmountMode == ReceiptAllocationModes.Fixed && allocation.Amount > 0m
+                        ? allocation.Amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)
+                        : string.Empty,
+                    IsRemainder = allocation.AmountMode == ReceiptAllocationModes.Remainder
+                });
+            }
+
+            if (allocationRows.Count > 0)
+                ScheduleAllocationPreview();
+        }
+        catch
+        {
+            allocationRows.Clear();
+            allocationPreview = null;
+        }
+    }
+
+    private async Task<bool> SaveAllocationPlanAsync(long receiptId, ReceiptAllocationPlan? plan)
+    {
+        try
+        {
+            if (plan is null || plan.Allocations.Count == 0)
+            {
+                await AllocationRepo.DeleteByReceiptAsync(receiptId);
+                return true;
+            }
+
+            var items = plan.Allocations.Select(a => new HouseholdReceiptAllocation
+            {
+                HouseholdReceiptId = receiptId,
+                MemberId = a.MemberId,
+                PostingTemplateId = a.PostingTemplateId,
+                PurposeType = a.PurposeType,
+                Amount = a.Amount,
+                AmountMode = a.AmountMode,
+                AmountPrincipal = a.Principal,
+                AmountInterest = a.Interest > 0m ? a.Interest : null,
+                AmountPenalty = a.Penalty > 0m ? a.Penalty : null,
+                Status = 0,
+                SortOrder = a.SortOrder
+            }).ToList();
+
+            await AllocationRepo.ReplaceForReceiptAsync(receiptId, items);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"خطا در ذخیره تخصیص چندالگویی: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static decimal ParseMoneyText(string? raw)
+    {
+        var normalized = NormalizeDigits(raw ?? string.Empty).Replace(",", string.Empty).Trim();
+        return decimal.TryParse(normalized, out var value) ? value : 0m;
+    }
+
+    // نمایش زنده با جداکننده هزارگان هم‌زمان با تایپ (فقط ارقام نگه داشته می‌شود)
+    private static string FormatAmountDigits(string? raw)
+    {
+        var digits = new string(NormalizeDigits(raw ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.Length == 0) return string.Empty;
+
+        return decimal.TryParse(digits, out var value)
+            ? value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)
+            : digits;
+    }
+
+    private static string FormatMoney(decimal value)
+        => value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    private sealed class Stage1AllocationRow
+    {
+        public int RowId { get; set; }
+        public string MemberId { get; set; } = string.Empty;
+        public string TemplateId { get; set; } = string.Empty;
+        public string AmountText { get; set; } = string.Empty;
+        public bool IsRemainder { get; set; }
+    }
+
+    // پیش‌نویس مرحله اول در localStorage نگه داشته می‌شود تا با بسته شدن صفحه،
+    // قطع اینترنت یا رفرش، اطلاعات واردشده از دست نرود (به سبک پیش‌نویس مرحله دوم).
+    private const string Stage1DraftManualKey = "mje.stage1.draft.v1:manual";
+    private CancellationTokenSource? _stage1DraftCts;
+    private bool _isRestoringStage1Draft;
+
+    // پیش‌نویس هر رسید در انتظار جداگانه نگه داشته می‌شود تا فرم جدید و ویرایش رسید قاطی نشوند.
+    private string Stage1DraftKey
+        => currentPendingReceiptId.HasValue
+            ? $"mje.stage1.draft.v1:receipt:{currentPendingReceiptId.Value}"
+            : Stage1DraftManualKey;
+
+    private void MarkStage1Dirty()
+    {
+        if (_isRestoringStage1Draft || _historyOnly)
+            return;
+        if (editingReceiptId.HasValue || editingJournalId.HasValue)
+            return;
+
+        _ = ScheduleStage1DraftSaveAsync();
+    }
+
+    private async Task ScheduleStage1DraftSaveAsync()
+    {
+        _stage1DraftCts?.Cancel();
+        _stage1DraftCts = new CancellationTokenSource();
+        var ct = _stage1DraftCts.Token;
+
+        try
+        {
+            await Task.Delay(120, ct);
+            await SaveStage1DraftNowAsync();
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private async Task SaveStage1DraftNowAsync()
+    {
+        if (_historyOnly || editingReceiptId.HasValue || editingJournalId.HasValue)
+            return;
+
+        var hasData = !string.IsNullOrWhiteSpace(selectedDocumentType)
+            || !string.IsNullOrWhiteSpace(selectedTransactionType)
+            || !string.IsNullOrWhiteSpace(selectedFamily)
+            || !string.IsNullOrWhiteSpace(selectedChannel)
+            || !string.IsNullOrWhiteSpace(counterpartyName)
+            || ParseMoneyText(amountTotalInput) > 0m
+            || !string.IsNullOrWhiteSpace(documentNotes)
+            || allocationRows.Count > 0;
+
+        if (!hasData)
+        {
+            await RemoveStage1DraftAsync();
+            return;
+        }
+
+        var draft = new Stage1Draft
+        {
+            SelectedDateString = selectedDateString,
+            DocumentType = selectedDocumentType,
+            TransactionType = selectedTransactionType,
+            Family = selectedFamily,
+            Channel = selectedChannel,
+            TemplateMode = selectedTemplateMode,
+            GeneralTemplateId = selectedGeneralTemplateId,
+            CounterpartyName = counterpartyName,
+            AmountTotalInput = amountTotalInput,
+            DocumentNotes = documentNotes,
+            AllocationRows = allocationRows.Select(r => new Stage1DraftAllocationRow
+            {
+                MemberId = r.MemberId,
+                TemplateId = r.TemplateId,
+                AmountText = r.AmountText,
+                IsRemainder = r.IsRemainder
+            }).ToList()
+        };
+
+        await SetStage1LocalStorageAsync(Stage1DraftKey, JsonSerializer.Serialize(draft));
+    }
+
+    private async Task RemoveStage1DraftAsync(string? key = null)
+    {
+        try
+        {
+            await RemoveStage1LocalStorageAsync(key ?? Stage1DraftKey);
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task TryRestoreStage1DraftAsync(bool overrideForm = false)
+    {
+        if (_historyOnly || editingReceiptId.HasValue || editingJournalId.HasValue)
+            return;
+
+        try
+        {
+            var json = await GetStage1LocalStorageAsync(Stage1DraftKey);
+            if (string.IsNullOrWhiteSpace(json))
+                return;
+
+            var draft = JsonSerializer.Deserialize<Stage1Draft>(json);
+            if (draft is null)
+                return;
+
+            // اگر کاربر از قبل چیزی در فرم وارد کرده، پیش‌نویس نباید روی آن بنویسد
+            // (مگر اینکه فرم از دیتابیس بارگذاری شده باشد و پیش‌نویس جدیدتر داشته باشیم).
+            var formHasData = !string.IsNullOrWhiteSpace(selectedDocumentType)
+                || !string.IsNullOrWhiteSpace(amountTotalInput)
+                || allocationRows.Count > 0;
+            if (formHasData && !overrideForm)
+                return;
+
+            _isRestoringStage1Draft = true;
+            try
+            {
+                selectedDateString = string.IsNullOrWhiteSpace(draft.SelectedDateString) ? selectedDateString : draft.SelectedDateString;
+                selectedDocumentType = draft.DocumentType ?? string.Empty;
+                selectedTransactionType = draft.TransactionType ?? string.Empty;
+                selectedChannel = draft.Channel ?? string.Empty;
+                selectedTemplateMode = draft.TemplateMode == TemplateModeAllocation ? TemplateModeAllocation : TemplateModeNone;
+                selectedGeneralTemplateId = draft.GeneralTemplateId ?? string.Empty;
+                counterpartyName = draft.CounterpartyName ?? string.Empty;
+                amountTotalInput = draft.AmountTotalInput ?? string.Empty;
+                documentNotes = draft.DocumentNotes ?? string.Empty;
+
+                isFamilyDisabled = selectedDocumentType != "1";
+                selectedFamily = isFamilyDisabled ? string.Empty : (draft.Family ?? string.Empty);
+
+                if (!string.IsNullOrWhiteSpace(selectedFamily))
+                    await LoadHouseholdMembersAsync();
+
+                allocationRows.Clear();
+                foreach (var row in draft.AllocationRows ?? new List<Stage1DraftAllocationRow>())
+                {
+                    allocationRows.Add(new Stage1AllocationRow
+                    {
+                        RowId = ++_allocationRowSeed,
+                        MemberId = row.MemberId ?? string.Empty,
+                        TemplateId = row.TemplateId ?? string.Empty,
+                        AmountText = row.AmountText ?? string.Empty,
+                        IsRemainder = row.IsRemainder
+                    });
+                }
+
+                familyDropdownKey++;
+            }
+            finally
+            {
+                _isRestoringStage1Draft = false;
+            }
+
+            if (allocationRows.Count > 0)
+                ScheduleAllocationPreview();
+
+            await InvokeAsync(StateHasChanged);
+            Toast.Success("پیش‌نویس مرحله اول بازیابی شد؛ می‌توانید تکمیل کنید.");
+        }
+        catch
+        {
+            // بازیابی پیش‌نویس نباید مانع کار فرم شود.
+        }
+    }
+
+    private async Task<bool> SetStage1LocalStorageAsync(string key, string value)
+    {
+        try
+        {
+            var k = JsonSerializer.Serialize(key);
+            var v = JsonSerializer.Serialize(value);
+            return await JS.InvokeAsync<bool>("eval", $"localStorage.setItem({k}, {v}); true");
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task<string?> GetStage1LocalStorageAsync(string key)
+    {
+        try
+        {
+            var k = JsonSerializer.Serialize(key);
+            return await JS.InvokeAsync<string?>("eval", $"localStorage.getItem({k})");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<bool> RemoveStage1LocalStorageAsync(string key)
+    {
+        try
+        {
+            var k = JsonSerializer.Serialize(key);
+            return await JS.InvokeAsync<bool>("eval", $"localStorage.removeItem({k}); true");
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private sealed class Stage1Draft
+    {
+        public string? SelectedDateString { get; set; }
+        public string? DocumentType { get; set; }
+        public string? TransactionType { get; set; }
+        public string? Family { get; set; }
+        public string? Channel { get; set; }
+        public string? TemplateMode { get; set; }
+        public string? GeneralTemplateId { get; set; }
+        public string? CounterpartyName { get; set; }
+        public string? AmountTotalInput { get; set; }
+        public string? DocumentNotes { get; set; }
+        public List<Stage1DraftAllocationRow> AllocationRows { get; set; } = new();
+    }
+
+    private sealed class Stage1DraftAllocationRow
+    {
+        public string? MemberId { get; set; }
+        public string? TemplateId { get; set; }
+        public string? AmountText { get; set; }
+        public bool IsRemainder { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
     {
-        base.OnInitialized();
-        try
+        base.OnInitialized();        try
         {
             var rel = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
             rel = rel.StartsWith("/") ? rel : "/" + rel;
@@ -2200,6 +3352,73 @@
         {
             new DsDropdown.DsDropdownItem { Value = "", Text = "لطفاً خانوار را انتخاب کنید" }
         };
+
+        await LoadPostingTemplatesAsync();
+    }
+
+    private async Task LoadPostingTemplatesAsync()
+    {
+        // فقط دو حالت: ثبت دستی یا تخصیص طبق الگوهای حسابداری (حتی اگر بارگذاری الگوها خطا بدهد)
+        postingTemplateItems = new List<DsDropdown.DsDropdownItem>
+        {
+            new() { Value = TemplateModeNone, Text = "بدون الگو (ثبت دستی)" },
+            new() { Value = TemplateModeAllocation, Text = "طبق الگوی حسابداری" }
+        };
+
+        try
+        {
+            var templates = (await PTRepo.GetAllAsync(onlyActive: true)).ToList();
+
+            allocationTemplateKinds.Clear();
+            var memberItems = new List<DsDropdown.DsDropdownItem>();
+            var generalItems = new List<DsDropdown.DsDropdownItem>();
+            foreach (var template in templates)
+            {
+                IEnumerable<PostingTemplateLine> lines = Array.Empty<PostingTemplateLine>();
+                try
+                {
+                    lines = await PTRepo.GetLinesAsync(template.PostingTemplateId);
+                }
+                catch
+                {
+                    // در صورت خطا، طبقه‌بندی از روی دسته الگو انجام می‌شود.
+                }
+
+                var kind = PostingTemplateClassifier.Classify(template, lines);
+                allocationTemplateKinds[template.PostingTemplateId] = kind;
+
+                var item = new DsDropdown.DsDropdownItem
+                {
+                    Value = template.PostingTemplateId.ToString(),
+                    Text = $"{template.TemplateName} ({PostingTemplateClassifier.KindLabel(kind)})"
+                };
+
+                if (PostingTemplateClassifier.IsMemberScoped(template, lines))
+                    memberItems.Add(item);
+                else
+                    generalItems.Add(item);
+            }
+
+            // الگوهای اعضایی فقط در تخصیص عضو و الگوهای عمومی فقط برای اسناد غیراعضایی پیشنهاد می‌شوند.
+            allocationTemplateItems = memberItems;
+            generalTemplateItems = generalItems;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading posting templates: {ex.Message}");
+            allocationTemplateItems = new List<DsDropdown.DsDropdownItem>();
+            allocationTemplateKinds.Clear();
+        }
+    }
+
+    private string BuildStage2Url(long receiptId, long? journalId = null, string? extraQuery = null)
+    {
+        var url = $"/admin/manual-journal-entry?receiptId={receiptId}";
+        if (journalId.HasValue)
+            url += $"&journalId={journalId.Value}";
+        if (!string.IsNullOrWhiteSpace(extraQuery))
+            url += extraQuery.StartsWith('&') ? extraQuery : "&" + extraQuery;
+        return url;
     }
 
     private async Task LoadHouseholds()
@@ -2337,6 +3556,17 @@ ORDER BY r.CreatedAt DESC;";
                 selectedFamily = "";
             }
 
+            await LoadHouseholdMembersAsync();
+            await LoadAllocationsForReceiptAsync(receiptId);
+
+            // حالت ثبت از داده ذخیره‌شده سند تعیین می‌شود؛ برای اسناد عمومی، الگوی ذخیره‌شده روی رسید مبنا است.
+            selectedGeneralTemplateId = receipt.DocumentType != 1 && receipt.PostingTemplateId.HasValue
+                ? receipt.PostingTemplateId.Value.ToString()
+                : string.Empty;
+            selectedTemplateMode = receiptHasAllocationPlan || !string.IsNullOrEmpty(selectedGeneralTemplateId)
+                ? TemplateModeAllocation
+                : TemplateModeNone;
+
             familyDropdownKey++;
 
             await InvokeAsync(StateHasChanged);
@@ -2375,6 +3605,7 @@ ORDER BY r.CreatedAt DESC;";
 
             // If navigated back from stage 2, auto-load the receipt/journal into stage 1.
             // Prefer journalId if present (loads receipt + marks edit-from-history), otherwise load receipt directly.
+            var openedPendingFromUrl = false;
             try
             {
                 if (JournalId.HasValue && JournalId.Value > 0)
@@ -2384,12 +3615,18 @@ ORDER BY r.CreatedAt DESC;";
                 else if (ReceiptId.HasValue && ReceiptId.Value > 0)
                 {
                     await ContinuePending(ReceiptId.Value);
+                    openedPendingFromUrl = currentPendingReceiptId.HasValue;
                 }
             }
             catch (Exception ex)
             {
                 Toast.Error($"خطا در بارگذاری رسید از آدرس: {ex.Message}");
             }
+
+            // پیش‌نویس نیمه‌کاره مرحله اول بازیابی می‌شود؛ برای رسید در انتظار، نسخه ذخیره‌شده
+            // در localStorage از مقادیر دیتابیس جدیدتر است و روی فرم اعمال می‌شود.
+            if (!JournalId.HasValue && !editingReceiptId.HasValue)
+                await TryRestoreStage1DraftAsync(overrideForm: openedPendingFromUrl);
 
             await LoadJournalHistory();
             
@@ -2409,6 +3646,12 @@ ORDER BY r.CreatedAt DESC;";
 
     public void Dispose()
     {
+        try
+        {
+            _stage1DraftCts?.Cancel();
+        }
+        catch { /* Ignore */ }
+
         // Show bottom navigation bar and top header when leaving this page
         try
         {
@@ -3106,6 +4349,11 @@ ORDER BY jl.JournalLineId";
 
     private void ClearForm()
     {
+        // کلید پیش‌نویس باید پیش از پاک‌شدن شناسه رسید خوانده شود تا نسخه مربوط به همان رسید حذف شود.
+        var draftKeyToRemove = Stage1DraftKey;
+        var wasEditingFromHistory = editingReceiptId.HasValue || editingJournalId.HasValue;
+        _stage1DraftCts?.Cancel();
+
         currentPendingReceiptId = null;
         editingReceiptId = null;
         editingJournalId = null;
@@ -3113,10 +4361,26 @@ ORDER BY jl.JournalLineId";
         selectedTransactionType = "";
         selectedFamily = "";
         selectedChannel = "";
+        selectedTemplateMode = TemplateModeNone;
+        selectedGeneralTemplateId = string.Empty;
         counterpartyName = "";
         amountTotalInput = "";
         documentNotes = "";
         isFamilyDisabled = false;
+        householdMembers = new List<Member>();
+        allocationMemberItems = new List<DsDropdown.DsDropdownItem>();
+        allocationMemberSnapshots = new Dictionary<long, MemberFinancialSnapshot>();
+        allocationRows.Clear();
+        allocationPreview = null;
+        receiptHasAllocationPlan = false;
+        selectedHouseholdMemberCount = null;
+        _allocationPreviewCts?.Cancel();
+
+        // فرم پاک شده است؛ پیش‌نویس نیمه‌کاره هم نباید دوباره برگردد.
+        // در ویرایش از تاریخچه پیش‌نویسی برای این فرم ساخته نمی‌شود؛ پس پیش‌نویس بازمانده از
+        // یک فرم دیگر حذف نمی‌شود.
+        if (!wasEditingFromHistory)
+            _ = RemoveStage1DraftAsync(draftKeyToRemove);
     }
 
     private async Task SaveAndGoToNext()
@@ -3173,6 +4437,41 @@ ORDER BY jl.JournalLineId";
 
             var occurredAt = ParseJalaliDateOrNow(selectedDateString);
 
+            // اسناد عمومی یک الگوی عمومی می‌گیرند و اسناد اعضایی از تخصیص عضو + الگو ساخته می‌شوند.
+            var useGeneralTemplate = selectedTemplateMode == TemplateModeAllocation && documentType != 1;
+
+            if (useGeneralTemplate && !int.TryParse(selectedGeneralTemplateId, out _))
+            {
+                Toast.Error("در روش «طبق الگوی حسابداری» یک الگوی عمومی انتخاب کنید.");
+                return;
+            }
+
+            if (selectedTemplateMode == TemplateModeAllocation && documentType == 1 && allocationRows.Count == 0)
+            {
+                Toast.Error("در روش «طبق الگوی حسابداری» باید حداقل یک ردیف عضو و الگو اضافه کنید.");
+                return;
+            }
+
+            ReceiptAllocationPlan? allocationPlan = null;
+            if (selectedTemplateMode == TemplateModeAllocation && documentType == 1 && allocationRows.Count > 0)
+            {
+                allocationPlan = await AllocationPlanner.BuildAsync(
+                    BuildAllocationPlanRows(),
+                    amountTotal,
+                    occurredAt.Date,
+                    includePenalty: true);
+
+                if (allocationPlan.Errors.Count > 0)
+                {
+                    Toast.Error("خطا در تخصیص چندالگویی:\n" + string.Join("\n", allocationPlan.Errors));
+                    return;
+                }
+            }
+
+            int? postingTemplateId = useGeneralTemplate && int.TryParse(selectedGeneralTemplateId, out var generalTemplateId)
+                ? generalTemplateId
+                : null;
+
             long receiptId;
 
             if (editingReceiptId.HasValue)
@@ -3206,7 +4505,8 @@ SET
     AmountTotal = @AmountTotal,
     PayChannel = @PayChannel,
     OccurredAt = @OccurredAt,
-    Notes = @Notes
+    Notes = @Notes,
+    PostingTemplateId = @PostingTemplateId
 WHERE HouseholdReceiptId = @Id;";
 
                 var affected = await connection.ExecuteAsync(sql, new
@@ -3219,25 +4519,37 @@ WHERE HouseholdReceiptId = @Id;";
                     AmountTotal = amountTotal,
                     PayChannel = payChannel,
                     OccurredAt = occurredAt,
-                    Notes = string.IsNullOrWhiteSpace(documentNotes) ? null : documentNotes
+                    Notes = string.IsNullOrWhiteSpace(documentNotes) ? null : documentNotes,
+                    PostingTemplateId = postingTemplateId
                 });
 
                 if (affected > 0)
                 {
                     receiptId = editingReceiptId.Value;
+
+                    // ویرایش هم باید تخصیص چندالگویی را جایگزین کند؛ اگر کاربر همه ردیف‌ها را پاک کند، تخصیص قبلی حذف می‌شود.
+                    var persistAllocations =
+                        (selectedTemplateMode == TemplateModeAllocation && allocationRows.Count > 0) ||
+                        receiptHasAllocationPlan;
+
+                    if (persistAllocations && !await SaveAllocationPlanAsync(receiptId, allocationPlan))
+                        return;
+
                     Toast.Success(amountChanged
                         ? "مبلغ رسید تغییر کرد. لطفاً در مرحله دوم مبلغ خطوط را اصلاح کنید."
                         : "ویرایش مرحله اول انجام شد. انتقال به مرحله دوم...");
                     var jid = editingJournalId;
                     if (jid.HasValue)
                     {
-                        var url = amountChanged
-                            ? $"/admin/manual-journal-entry?receiptId={receiptId}&journalId={jid.Value}&oldAmount={amountChangeOldValue.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"
-                            : $"/admin/manual-journal-entry?receiptId={receiptId}&journalId={jid.Value}";
-                        NavigationManager.NavigateTo(url);
+                        var extra = amountChanged
+                            ? $"&oldAmount={amountChangeOldValue.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"
+                            : null;
+                        NavigationManager.NavigateTo(BuildStage2Url(receiptId, jid.Value, extra));
                     }
                     else
-                        NavigationManager.NavigateTo($"/admin/manual-journal-entry?receiptId={receiptId}");
+                    {
+                        NavigationManager.NavigateTo(BuildStage2Url(receiptId));
+                    }
                 }
                 else
                 {
@@ -3259,7 +4571,8 @@ SET
     AmountTotal = @AmountTotal,
     PayChannel = @PayChannel,
     OccurredAt = @OccurredAt,
-    Notes = @Notes
+    Notes = @Notes,
+    PostingTemplateId = @PostingTemplateId
 WHERE HouseholdReceiptId = @Id AND Status = 0;";
 
                 var affected = await connection.ExecuteAsync(sql, new
@@ -3272,14 +4585,20 @@ WHERE HouseholdReceiptId = @Id AND Status = 0;";
                     AmountTotal = amountTotal,
                     PayChannel = payChannel,
                     OccurredAt = occurredAt,
-                    Notes = string.IsNullOrWhiteSpace(documentNotes) ? null : documentNotes
+                    Notes = string.IsNullOrWhiteSpace(documentNotes) ? null : documentNotes,
+                    PostingTemplateId = postingTemplateId
                 });
 
                 if (affected > 0)
                 {
                     receiptId = currentPendingReceiptId.Value;
+
+                    if (!await SaveAllocationPlanAsync(receiptId, allocationPlan))
+                        return;
+
                     Toast.Success("رسید با موفقیت ویرایش شد. انتقال به مرحله دوم...");
-                    NavigationManager.NavigateTo($"/admin/manual-journal-entry?receiptId={receiptId}");
+                    await RemoveStage1DraftAsync();
+                    NavigationManager.NavigateTo(BuildStage2Url(receiptId));
                 }
                 else
                 {
@@ -3305,7 +4624,8 @@ INSERT INTO dbo.HouseholdReceipts (
     CreatedBy,
     Status,
     Notes,
-    ExternalRef
+    ExternalRef,
+    PostingTemplateId
 )
 VALUES (
     @TargetHouseholdId,
@@ -3319,7 +4639,8 @@ VALUES (
     @CreatedBy,
     @Status,
     @Notes,
-    NULL
+    NULL,
+    @PostingTemplateId
 );
 SELECT CAST(SCOPE_IDENTITY() AS BIGINT);";
 
@@ -3334,11 +4655,16 @@ SELECT CAST(SCOPE_IDENTITY() AS BIGINT);";
                     OccurredAt = occurredAt,
                     CreatedBy = "system",
                     Status = (byte)0,
-                    Notes = string.IsNullOrWhiteSpace(documentNotes) ? null : documentNotes
+                    Notes = string.IsNullOrWhiteSpace(documentNotes) ? null : documentNotes,
+                    PostingTemplateId = postingTemplateId
                 });
 
+                if (!await SaveAllocationPlanAsync(receiptId, allocationPlan))
+                    return;
+
                 Toast.Success($"رسید ثبت شد (کد: {receiptId}). انتقال به مرحله دوم...");
-                NavigationManager.NavigateTo($"/admin/manual-journal-entry?receiptId={receiptId}");
+                await RemoveStage1DraftAsync();
+                NavigationManager.NavigateTo(BuildStage2Url(receiptId));
             }
         }
         catch (Exception ex)
@@ -4209,9 +5535,7 @@ WHERE l.LoanId = @loanId";
 
     private async Task CancelEditFromHistory()
     {
-        editingReceiptId = null;
-        editingJournalId = null;
-        currentPendingReceiptId = null;
+        // وضعیت ویرایش باید در ClearForm خوانده شود تا پیش‌نویس فرم جدید دست‌نخورده بماند.
         ClearForm();
         await LoadPendingReceipts();
         await LoadJournalHistory();

@@ -13,6 +13,8 @@ namespace MiniBank.Web.Models
         public decimal? AmountPenalty { get; set; }
         public byte Status { get; set; } // 0:planned, 1:processed, 2:failed
         public int SortOrder { get; set; }
+        // نحوه تعیین مبلغ در تخصیص چندالگویی: 0 ثابت، 1 خودکار (وام)، 2 باقیمانده، 3 سهم مساوی سپرده
+        public byte? AmountMode { get; set; }
         public string? Notes { get; set; }
     }
 }
