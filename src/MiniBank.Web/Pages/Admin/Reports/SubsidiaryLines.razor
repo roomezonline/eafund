@@ -1,0 +1,709 @@
+@page "/admin/reports/subsidiary-lines/{AccountId:long}"
+@using MiniBank.Web.Components.Extensions
+@using MiniBank.Web.Components.DesignSystem
+@using MiniBank.Web.Infrastructure.Repositories
+@using MiniBank.Web.Services
+@inject TrialBalanceRepository TrialBalanceRepo
+@inject DsToastService Toast
+@inject NavigationManager Nav
+@inject FiscalYearRangeProvider FiscalRange
+
+<PageTitle>ریز خطوط تفضیلی</PageTitle>
+
+<div class="sl-page" dir="rtl">
+    <div class="sl-header">
+        <div class="sl-title-row">
+            <span class="sl-title-icon"><i class="fas fa-list-ol"></i></span>
+            <h2>ریز خطوط تفضیلی</h2>
+            <button type="button" class="sl-back-btn" @onclick="GoBack">
+                <i class="fas fa-arrow-right"></i>
+                بازگشت
+            </button>
+        </div>
+
+        <div class="sl-meta-row">
+            @if (!string.IsNullOrWhiteSpace(_accountCode) || !string.IsNullOrWhiteSpace(_accountName))
+            {
+                <div class="sl-badge">
+                    <span class="sl-badge-label">@(IsMoeenTafsiliMode ? "معین" : "حساب")</span>
+                    <span class="sl-badge-code">@(_accountCode ?? "-")</span>
+                    <span class="sl-badge-name">@(_accountName ?? "-")</span>
+                </div>
+            }
+
+            @if (IsMoeenTafsiliMode && (!string.IsNullOrWhiteSpace(_tafsiliCode) || !string.IsNullOrWhiteSpace(_tafsiliName)))
+            {
+                <div class="sl-badge sl-badge-tafsili">
+                    <span class="sl-badge-label">تفضیلی</span>
+                    <span class="sl-badge-code">@(_tafsiliCode ?? "-")</span>
+                    <span class="sl-badge-name">@(_tafsiliName ?? "-")</span>
+                </div>
+            }
+        </div>
+
+        <div class="sl-hint">
+            <i class="fas fa-circle-info"></i>
+            همهٔ خطوط دفتر این حساب در بازهٔ انتخابی یک‌جا نمایش داده می‌شود. برای دیدن سند کامل (همهٔ خطوط)، روی دکمهٔ «سند» همان ردیف بزنید.
+        </div>
+    </div>
+
+    <div class="sl-filters">
+        <div class="sl-filter-group sl-search">
+            <label for="sl-search-input">جستجو</label>
+            <input id="sl-search-input"
+                   type="text"
+                   class="sl-search-input"
+                   placeholder="شماره سند، کد/نام حساب یا شرح..."
+                   autocomplete="off"
+                   value="@SearchTerm"
+                   @oninput="OnSearchInput" />
+        </div>
+
+        <div class="sl-date-pair">
+            <div class="sl-filter-group">
+                <label>از تاریخ</label>
+                <DsJalaliDatePicker Value="@FromDate" ValueChanged="@OnFromDateChanged" Placeholder="1404/06/01" />
+            </div>
+            <div class="sl-filter-group">
+                <label>تا تاریخ</label>
+                <DsJalaliDatePicker Value="@ToDate" ValueChanged="@OnToDateChanged" Placeholder="1404/06/31" />
+            </div>
+        </div>
+
+        <button type="button" class="sl-apply-btn" disabled="@_loading" @onclick="ApplyDateRangeAsync">
+            <i class="fas fa-rotate"></i>
+            بارگذاری بازه
+        </button>
+    </div>
+
+    <div class="sl-summary">
+        <div class="sl-summary-card">
+            <span class="sl-summary-label">تعداد خط</span>
+            <span class="sl-summary-value">@_filtered.Count.ToString("N0")</span>
+        </div>
+        <div class="sl-summary-card sl-summary-debit">
+            <span class="sl-summary-label">جمع بدهکار</span>
+            <span class="sl-summary-value">@_totalDebit.ToString("N0")</span>
+        </div>
+        <div class="sl-summary-card sl-summary-credit">
+            <span class="sl-summary-label">جمع بستانکار</span>
+            <span class="sl-summary-value">@_totalCredit.ToString("N0")</span>
+        </div>
+        <div class="sl-summary-card sl-summary-net">
+            <span class="sl-summary-label">مانده (بدهکار − بستانکار)</span>
+            <span class="sl-summary-value @(Net > 0 ? "sl-debit" : Net < 0 ? "sl-credit" : "")">
+                @Math.Abs(Net).ToString("N0")
+            </span>
+            <span class="sl-summary-sub">@(Net > 0 ? "بدهکار" : Net < 0 ? "بستانکار" : "صفر")</span>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="sl-state">
+            <i class="fas fa-spinner fa-spin"></i>
+            <span>در حال بارگذاری خطوط...</span>
+        </div>
+    }
+    else if (_filtered.Count == 0)
+    {
+        <div class="sl-state">
+            <i class="fas fa-inbox"></i>
+            <span>هیچ خطی برای این حساب در بازهٔ انتخابی یافت نشد</span>
+        </div>
+    }
+    else
+    {
+        <div class="sl-table-wrap">
+            <table class="sl-table">
+                <thead>
+                    <tr>
+                        <th>ردیف</th>
+                        <th>شماره سند</th>
+                        <th>تاریخ</th>
+                        <th>نوع سند</th>
+                        <th>کد معین</th>
+                        <th>معین</th>
+                        <th>کد تفضیلی</th>
+                        <th>تفضیلی</th>
+                        <th class="sl-th-amount">بدهکار</th>
+                        <th class="sl-th-amount">بستانکار</th>
+                        <th>شرح</th>
+                        <th>سند</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < _pageRows.Count; i++)
+                    {
+                        var row = _pageRows[i];
+                        var item = row.Item;
+                        var rowNumber = ((_page - 1) * _pageSize) + i + 1;
+
+                        <tr>
+                            <td class="sl-cell-center">@rowNumber</td>
+                            <td class="sl-cell-center">@(item.DocumentNumber?.ToString() ?? $"P-{item.JournalId}")</td>
+                            <td class="sl-cell-center">@item.OccurredAt.ToString("yyyy/MM/dd")</td>
+                            <td class="sl-cell-center">@(string.IsNullOrWhiteSpace(row.DocumentTypeName) ? "-" : row.DocumentTypeName)</td>
+                            <td class="sl-cell-code">@(string.IsNullOrWhiteSpace(item.MoeenCode) ? "-" : item.MoeenCode)</td>
+                            <td class="sl-cell-name">@(string.IsNullOrWhiteSpace(item.MoeenName) ? "-" : item.MoeenName)</td>
+                            <td class="sl-cell-code">@(string.IsNullOrWhiteSpace(item.SubsidiaryCode) ? "-" : item.SubsidiaryCode)</td>
+                            <td class="sl-cell-name">@(string.IsNullOrWhiteSpace(item.SubsidiaryName) ? "-" : item.SubsidiaryName)</td>
+                            <td class="sl-amount sl-debit">@(item.Debit > 0 ? item.Debit.ToString("N0") : "-")</td>
+                            <td class="sl-amount sl-credit">@(item.Credit > 0 ? item.Credit.ToString("N0") : "-")</td>
+                            <td class="sl-cell-desc">@(string.IsNullOrWhiteSpace(item.Description) ? "-" : item.Description)</td>
+                            <td class="sl-cell-center">
+                                <button type="button" class="sl-voucher-btn" @onclick="() => OpenVoucherAsync(row)">
+                                    <i class="fas fa-file-invoice"></i>
+                                    سند
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="8" class="sl-total-label">جمع این صفحه</td>
+                        <td class="sl-amount sl-debit">@_pageDebit.ToString("N0")</td>
+                        <td class="sl-amount sl-credit">@_pageCredit.ToString("N0")</td>
+                        <td colspan="2"></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="sl-pager">
+            <div class="sl-pager-info">
+                نمایش @StartItem تا @EndItem از @_filtered.Count.ToString("N0") خط
+            </div>
+            <div class="sl-pager-controls">
+                <button type="button" disabled="@(_page <= 1)" @onclick="GoFirstPage">اول</button>
+                <button type="button" disabled="@(_page <= 1)" @onclick="GoPrevPage">قبلی</button>
+                <span class="sl-page-indicator">صفحهٔ @_page از @TotalPages</span>
+                <button type="button" disabled="@(_page >= TotalPages)" @onclick="GoNextPage">بعدی</button>
+                <button type="button" disabled="@(_page >= TotalPages)" @onclick="GoLastPage">آخر</button>
+
+                <label class="sl-page-size-label">
+                    تعداد در صفحه
+                    <select class="sl-page-size" value="@_pageSize" @onchange="OnPageSizeChanged">
+                        @foreach (var size in PageSizes)
+                        {
+                            <option value="@size">@size.ToString("N0")</option>
+                        }
+                    </select>
+                </label>
+            </div>
+        </div>
+    }
+</div>
+
+@if (_showVoucher)
+{
+    <div class="sl-modal-overlay" @onclick="CloseVoucher">
+        <div class="sl-modal" @onclick:stopPropagation="true">
+            <div class="sl-modal-header">
+                <div class="sl-modal-title">
+                    <i class="fas fa-file-invoice"></i>
+                    سند @VoucherDocumentNumber
+                </div>
+                <button type="button" class="sl-modal-close" title="بستن" @onclick="CloseVoucher">×</button>
+            </div>
+
+            <div class="sl-modal-meta">
+                <span><strong>تاریخ:</strong> @(_voucherDate?.ToString("yyyy/MM/dd") ?? "-")</span>
+                <span><strong>شناسه سند:</strong> @_voucherJournalId</span>
+                <span class="sl-modal-notes"><strong>شرح:</strong> @(string.IsNullOrWhiteSpace(_voucherNotes) ? "-" : _voucherNotes)</span>
+            </div>
+
+            <div class="sl-modal-body">
+                @if (_voucherLoading)
+                {
+                    <div class="sl-state sl-state-inline">
+                        <i class="fas fa-spinner fa-spin"></i>
+                        <span>در حال بارگذاری سند...</span>
+                    </div>
+                }
+                else if (!string.IsNullOrWhiteSpace(_voucherError))
+                {
+                    <div class="sl-state sl-state-inline sl-state-error">
+                        <i class="fas fa-triangle-exclamation"></i>
+                        <span>@_voucherError</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="sl-modal-scroll">
+                        <table class="sl-table sl-voucher-table">
+                            <thead>
+                                <tr>
+                                    <th>ردیف</th>
+                                    <th>کد معین</th>
+                                    <th>معین</th>
+                                    <th>کد تفضیلی</th>
+                                    <th>تفضیلی</th>
+                                    <th class="sl-th-amount">بدهکار</th>
+                                    <th class="sl-th-amount">بستانکار</th>
+                                    <th>شرح</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var i = 0; i < _voucherLines.Count; i++)
+                                {
+                                    var line = _voucherLines[i];
+                                    <tr>
+                                        <td class="sl-cell-center">@(i + 1)</td>
+                                        <td class="sl-cell-code">@(string.IsNullOrWhiteSpace(line.MoeenCode) ? "-" : line.MoeenCode)</td>
+                                        <td class="sl-cell-name">@(string.IsNullOrWhiteSpace(line.MoeenName) ? "-" : line.MoeenName)</td>
+                                        <td class="sl-cell-code">@(string.IsNullOrWhiteSpace(line.SubsidiaryCode) ? "-" : line.SubsidiaryCode)</td>
+                                        <td class="sl-cell-name">@(string.IsNullOrWhiteSpace(line.SubsidiaryName) ? "-" : line.SubsidiaryName)</td>
+                                        <td class="sl-amount sl-debit">@(line.Debit > 0 ? line.Debit.ToString("N0") : "-")</td>
+                                        <td class="sl-amount sl-credit">@(line.Credit > 0 ? line.Credit.ToString("N0") : "-")</td>
+                                        <td class="sl-cell-desc">@(string.IsNullOrWhiteSpace(line.Description) ? "-" : line.Description)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colspan="5" class="sl-total-label">جمع سند</td>
+                                    <td class="sl-amount sl-debit">@_voucherDebit.ToString("N0")</td>
+                                    <td class="sl-amount sl-credit">@_voucherCredit.ToString("N0")</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="sl-modal-footer">
+                <button type="button" class="sl-modal-ok" @onclick="CloseVoucher">بستن</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public long AccountId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "level")]
+    public int? LevelQ { get; set; }
+
+    [SupplyParameterFromQuery(Name = "fromDate")]
+    public string? FromDateQ { get; set; }
+
+    [SupplyParameterFromQuery(Name = "toDate")]
+    public string? ToDateQ { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tafsiliAccountId")]
+    public long? TafsiliAccountIdQ { get; set; }
+
+    [SupplyParameterFromQuery(Name = "includeChildren")]
+    public bool IncludeChildren { get; set; }
+
+    private static readonly int[] PageSizes = { 100, 200, 500, 1000 };
+
+    private readonly List<LineRow> _allLines = new();
+    private List<LineRow> _filtered = new();
+    private List<LineRow> _pageRows = new();
+
+    private bool _loading;
+    private string SearchTerm = "";
+    private string FromDate = "";
+    private string ToDate = "";
+
+    private int _page = 1;
+    private int _pageSize = 200;
+
+    private decimal _totalDebit;
+    private decimal _totalCredit;
+    private decimal _pageDebit;
+    private decimal _pageCredit;
+
+    private bool _infoLoaded;
+    private string? _accountCode;
+    private string? _accountName;
+    private string? _tafsiliCode;
+    private string? _tafsiliName;
+
+    private bool _showVoucher;
+    private bool _voucherLoading;
+    private long _voucherJournalId;
+    private int? _voucherDocumentNumber;
+    private DateTime? _voucherDate;
+    private string _voucherNotes = "";
+    private string? _voucherError;
+    private List<TrialBalanceRepository.JournalLineHistoryItem> _voucherLines = new();
+    private decimal _voucherDebit;
+    private decimal _voucherCredit;
+
+    private CancellationTokenSource? _searchDebounceCts;
+
+    private bool IsMoeenTafsiliMode => TafsiliAccountIdQ.HasValue && (LevelQ ?? 4) == 3;
+
+    private decimal Net => _totalDebit - _totalCredit;
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_filtered.Count / (double)_pageSize));
+
+    private int StartItem => _filtered.Count == 0 ? 0 : ((_page - 1) * _pageSize) + 1;
+
+    private int EndItem => Math.Min(_page * _pageSize, _filtered.Count);
+
+    private string VoucherDocumentNumber => _voucherDocumentNumber?.ToString() ?? $"P-{_voucherJournalId}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(FromDateQ))
+            FromDate = FromDateQ!;
+        if (!string.IsNullOrWhiteSpace(ToDateQ))
+            ToDate = ToDateQ!;
+
+        if (string.IsNullOrWhiteSpace(FromDate) || string.IsNullOrWhiteSpace(ToDate))
+        {
+            try
+            {
+                var range = await FiscalRange.GetRangeAsync();
+                if (string.IsNullOrWhiteSpace(FromDate)) FromDate = range.From;
+                if (string.IsNullOrWhiteSpace(ToDate)) ToDate = range.To;
+            }
+            catch { }
+
+            if (string.IsNullOrWhiteSpace(FromDate) || string.IsNullOrWhiteSpace(ToDate))
+            {
+                var r = MiniBank.Web.Components.Extensions.DateTimeExtensions.CurrentJalaliYearRange();
+                if (string.IsNullOrWhiteSpace(FromDate)) FromDate = r.From;
+                if (string.IsNullOrWhiteSpace(ToDate)) ToDate = r.To;
+            }
+        }
+
+        await LoadLinesAsync();
+    }
+
+    private async Task EnsureAccountInfoAsync()
+    {
+        if (_infoLoaded)
+            return;
+
+        try
+        {
+            var display = await TrialBalanceRepo.GetAccountDisplayByIdAsync(AccountId);
+            if (display.HasValue)
+            {
+                _accountCode = display.Value.Code;
+                _accountName = display.Value.Name;
+            }
+
+            if (TafsiliAccountIdQ.HasValue && TafsiliAccountIdQ.Value != AccountId)
+            {
+                var tafsili = await TrialBalanceRepo.GetAccountDisplayByIdAsync(TafsiliAccountIdQ.Value);
+                if (tafsili.HasValue)
+                {
+                    _tafsiliCode = tafsili.Value.Code;
+                    _tafsiliName = tafsili.Value.Name;
+                }
+            }
+
+            _infoLoaded = true;
+        }
+        catch
+        {
+            // نمایش اطلاعات حساب اختیاری است؛ در صورت خطا فقط بارگذاری خطوط ادامه پیدا می‌کند.
+        }
+    }
+
+    private async Task LoadLinesAsync()
+    {
+        _loading = true;
+        _showVoucher = false;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            await EnsureAccountInfoAsync();
+
+            var from = TryParseJalali(FromDate);
+            var to = TryParseJalali(ToDate);
+
+            var items = await TrialBalanceRepo.GetJournalLineLedgerAsync(
+                AccountId,
+                TafsiliAccountIdQ,
+                LevelQ,
+                IncludeChildren,
+                from,
+                to);
+
+            _allLines.Clear();
+
+            foreach (var item in items)
+            {
+                var presentation = TransactionPresentationService.Build(
+                    new TransactionPresentationService.PresentationInput
+                    {
+                        JournalId = item.JournalId,
+                        Notes = item.Notes,
+                        DocumentType = item.DocumentType,
+                        TransactionType = item.TransactionType,
+                        PayChannel = item.PayChannel,
+                        CounterpartyName = item.CounterpartyName,
+                        DisplayName = item.DisplayName
+                    },
+                    null);
+
+                _allLines.Add(new LineRow
+                {
+                    Item = item,
+                    DocumentTypeName = presentation.DocumentTypeName,
+                    TransactionTypeName = presentation.TransactionTypeName
+                });
+            }
+
+            _page = 1;
+            ApplyFilter();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"خطا در بارگذاری ریز خطوط: {ex.Message}");
+            _allLines.Clear();
+            _filtered = new();
+            _pageRows = new();
+            _totalDebit = 0;
+            _totalCredit = 0;
+            _pageDebit = 0;
+            _pageCredit = 0;
+        }
+        finally
+        {
+            _loading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private Task ApplyDateRangeAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(FromDate) && TryParseJalali(FromDate) == null)
+        {
+            Toast.Warning("تاریخ «از» معتبر نیست.");
+            return Task.CompletedTask;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ToDate) && TryParseJalali(ToDate) == null)
+        {
+            Toast.Warning("تاریخ «تا» معتبر نیست.");
+            return Task.CompletedTask;
+        }
+
+        return LoadLinesAsync();
+    }
+
+    private Task OnFromDateChanged(string? value)
+    {
+        FromDate = value ?? string.Empty;
+        ApplyFilter();
+        return Task.CompletedTask;
+    }
+
+    private Task OnToDateChanged(string? value)
+    {
+        ToDate = value ?? string.Empty;
+        ApplyFilter();
+        return Task.CompletedTask;
+    }
+
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        SearchTerm = e.Value?.ToString() ?? string.Empty;
+
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+        _searchDebounceCts = new CancellationTokenSource();
+        var token = _searchDebounceCts.Token;
+
+        try
+        {
+            await Task.Delay(180, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+            return;
+
+        ApplyFilter();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ApplyFilter()
+    {
+        var term = NormalizeDigits((SearchTerm ?? string.Empty).Trim()).ToLowerInvariant();
+        var from = TryParseJalali(FromDate);
+        var to = TryParseJalali(ToDate);
+
+        IEnumerable<LineRow> query = _allLines;
+
+        if (!string.IsNullOrEmpty(term))
+        {
+            query = query.Where(r =>
+                NormalizeDigits(r.Item.DocumentNumber?.ToString() ?? string.Empty).ToLowerInvariant().Contains(term)
+                || r.Item.JournalId.ToString().Contains(term)
+                || NormalizeDigits(r.Item.OccurredAt.ToString("yyyy/MM/dd")).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.Item.Notes ?? string.Empty).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.Item.MoeenCode ?? string.Empty).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.Item.MoeenName ?? string.Empty).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.Item.SubsidiaryCode ?? string.Empty).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.Item.SubsidiaryName ?? string.Empty).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.Item.Description ?? string.Empty).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.DocumentTypeName ?? string.Empty).ToLowerInvariant().Contains(term)
+                || NormalizeDigits(r.TransactionTypeName ?? string.Empty).ToLowerInvariant().Contains(term));
+        }
+
+        if (from.HasValue)
+            query = query.Where(r => r.Item.OccurredAt.Date >= from.Value);
+
+        if (to.HasValue)
+            query = query.Where(r => r.Item.OccurredAt.Date <= to.Value);
+
+        _filtered = query.ToList();
+        _totalDebit = _filtered.Sum(r => r.Item.Debit);
+        _totalCredit = _filtered.Sum(r => r.Item.Credit);
+
+        _page = 1;
+        ApplyPaging();
+    }
+
+    private void ApplyPaging()
+    {
+        if (_page < 1) _page = 1;
+        if (_page > TotalPages) _page = TotalPages;
+
+        _pageRows = _filtered
+            .Skip((_page - 1) * _pageSize)
+            .Take(_pageSize)
+            .ToList();
+
+        _pageDebit = _pageRows.Sum(r => r.Item.Debit);
+        _pageCredit = _pageRows.Sum(r => r.Item.Credit);
+    }
+
+    private void OnPageSizeChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var size) && PageSizes.Contains(size))
+        {
+            _pageSize = size;
+            _page = 1;
+            ApplyPaging();
+        }
+    }
+
+    private void GoFirstPage()
+    {
+        _page = 1;
+        ApplyPaging();
+    }
+
+    private void GoPrevPage()
+    {
+        if (_page > 1) _page--;
+        ApplyPaging();
+    }
+
+    private void GoNextPage()
+    {
+        if (_page < TotalPages) _page++;
+        ApplyPaging();
+    }
+
+    private void GoLastPage()
+    {
+        _page = TotalPages;
+        ApplyPaging();
+    }
+
+    private async Task OpenVoucherAsync(LineRow row)
+    {
+        _voucherJournalId = row.Item.JournalId;
+        _voucherDocumentNumber = row.Item.DocumentNumber;
+        _voucherDate = row.Item.OccurredAt;
+        _voucherNotes = row.Item.Notes ?? string.Empty;
+        _voucherLines = new();
+        _voucherDebit = 0;
+        _voucherCredit = 0;
+        _voucherError = null;
+        _voucherLoading = true;
+        _showVoucher = true;
+
+        try
+        {
+            var lines = await TrialBalanceRepo.GetJournalLinesByJournalIdAsync(row.Item.JournalId);
+            _voucherLines = lines ?? new();
+            _voucherDebit = _voucherLines.Sum(l => l.Debit);
+            _voucherCredit = _voucherLines.Sum(l => l.Credit);
+        }
+        catch (Exception ex)
+        {
+            _voucherError = $"خطا در بارگذاری سند: {ex.Message}";
+            Toast.Error(_voucherError);
+        }
+        finally
+        {
+            _voucherLoading = false;
+        }
+    }
+
+    private void CloseVoucher()
+    {
+        _showVoucher = false;
+        _voucherLines = new();
+        _voucherError = null;
+    }
+
+    private void GoBack()
+    {
+        var url = $"/admin/reports/subsidiary-transactions/{AccountId}" +
+                  $"?fromDate={Uri.EscapeDataString(FromDate)}" +
+                  $"&toDate={Uri.EscapeDataString(ToDate)}" +
+                  $"&level={LevelQ ?? 4}";
+
+        if (TafsiliAccountIdQ.HasValue)
+            url += $"&tafsiliAccountId={TafsiliAccountIdQ.Value}";
+
+        if (IncludeChildren)
+            url += "&includeChildren=true";
+
+        Nav.NavigateTo(url);
+    }
+
+    private static DateTime? TryParseJalali(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        try
+        {
+            var gregorian = MiniBank.Web.Components.Extensions.DateTimeExtensions.FromPersianDate(value);
+            return DateTime.SpecifyKind(gregorian, DateTimeKind.Local).Date;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string NormalizeDigits(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return string.Empty;
+
+        return input
+            .Replace('۰', '0').Replace('۱', '1').Replace('۲', '2').Replace('۳', '3').Replace('۴', '4')
+            .Replace('۵', '5').Replace('۶', '6').Replace('۷', '7').Replace('۸', '8').Replace('۹', '9')
+            .Replace('٠', '0').Replace('١', '1').Replace('٢', '2').Replace('٣', '3').Replace('٤', '4')
+            .Replace('٥', '5').Replace('٦', '6').Replace('٧', '7').Replace('٨', '8').Replace('٩', '9');
+    }
+
+    private sealed class LineRow
+    {
+        public TrialBalanceRepository.JournalLineLedgerItem Item { get; init; } = default!;
+        public string DocumentTypeName { get; init; } = string.Empty;
+        public string TransactionTypeName { get; init; } = string.Empty;
+    }
+}

@@ -2153,8 +2153,33 @@
 
     .top-actions-bar {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         justify-content: flex-start;
+        gap: 10px;
         margin-bottom: 12px;
+    }
+
+    /* دکمه خالی کردن فرم مرحله دوم - در بالای صفحه و در دید کاربر */
+    .stage2-clear-form-btn {
+        background: #fff1f2;
+        color: #be123c;
+        border: 1.5px solid #fda4af;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-weight: 800;
+        font-size: 13px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .stage2-clear-form-btn:hover {
+        background: #ffe4e6;
+        transform: translateY(-1px);
     }
 
     .back-stage1-btn {
@@ -2660,6 +2685,9 @@
     <div class="top-actions-bar">
         <button class="back-stage1-btn" @onclick="GoBackToStage1">
             <i class="fas fa-arrow-right"></i> برگشت به مرحله اول
+        </button>
+        <button type="button" class="stage2-clear-form-btn" @onclick="RequestClearForm" title="پاک کردن تمام خطوط و پیش‌نویس ذخیره‌شده روی این دستگاه">
+            <i class="fas fa-eraser"></i> خالی کردن فرم
         </button>
     </div>
 
@@ -3690,7 +3718,7 @@
             <input type="checkbox" @bind="_isTemporary" style="width:18px;height:18px;accent-color:#2563eb;" />
             ذخیره به صورت موقت
         </label>
-        <button class="clear-btn" @onclick="ClearForm">
+        <button class="clear-btn" @onclick="RequestClearForm">
             <i class="fas fa-times-circle"></i> پاک کردن فرم
         </button>
         <!-- دکمه موقت برای پاک کردن کامل تراکنش‌ها و اسناد حسابداری -->
@@ -3724,6 +3752,17 @@
            ShowWarning="true"
            OnConfirm="@ConfirmLeaveAndNavigate"
            OnCancel="@CancelLeave" />
+
+<DsConfirm Show="@_showClearFormConfirm"
+           Title="خالی کردن فرم مرحله دوم"
+           Message="تمام خطوط، شرح سند و پیش‌نویس ذخیره‌شده روی این دستگاه پاک می‌شود. این عمل قابل بازگشت نیست."
+           Variant="danger"
+           ConfirmText="پاک کن"
+           CancelText="انصراف"
+           StackButtons="false"
+           ShowWarning="true"
+           OnConfirm="@ConfirmClearForm"
+           OnCancel="@CancelClearForm" />
 
 <DsConfirm Show="@_showDepositSmsConfirm"
            Title="اطلاع‌رسانی واریز سپرده"
@@ -3798,6 +3837,8 @@
     private bool _showLeaveConfirm = false;
     private string? _pendingLeaveTarget = null;
     private bool _allowLeaveOnce = false;
+
+    private bool _showClearFormConfirm = false;
 
     private bool _showDepositSmsConfirm = false;
     private string _depositSmsConfirmMessage = string.Empty;
@@ -5605,6 +5646,38 @@ ORDER BY InstallmentNo ASC";
         return selectedSubsidiary?.Name;
     }
 
+    // دکمه خالی کردن فرم: اگر اطلاعاتی وارد شده باشد، اول تایید می‌گیرد تا داده‌ای از دست نرود.
+    private void RequestClearForm()
+    {
+        if (!HasStage2FormData())
+        {
+            ClearForm();
+            Toast.Success("فرم خالی بود و پیش‌نویس ذخیره‌شده روی این دستگاه پاک شد.");
+            return;
+        }
+
+        _showClearFormConfirm = true;
+    }
+
+    private bool HasStage2FormData()
+        => JournalLines.Count > 0
+           || !string.IsNullOrWhiteSpace(Description)
+           || (object?)ReceiptInfo != null
+           || IsEditMode
+           || hasUnsavedChanges;
+
+    private void CancelClearForm()
+    {
+        _showClearFormConfirm = false;
+    }
+
+    private void ConfirmClearForm()
+    {
+        _showClearFormConfirm = false;
+        ClearForm();
+        Toast.Success("فرم و پیش‌نویس ذخیره‌شده روی این دستگاه پاک شد.");
+    }
+
     private void ClearForm()
     {
         JournalLines.Clear();
@@ -7280,8 +7353,9 @@ DELETE FROM dbo.Transactions;";
                     ParentAccountId = parentAccountId,
                     MemberId = memberId,
                     LoanId = line.ActiveLoanId,
-                    Debit = line.Debit,
-                    Credit = line.Credit,
+                    // سیاست واحد پول: همه خطوط سند به ریال (بدون اعشار) ثبت می‌شوند.
+                    Debit = Money.Round(line.Debit),
+                    Credit = Money.Round(line.Credit),
                     Description = line.Description
                 });
 
@@ -7939,7 +8013,7 @@ WHERE InstallmentId = @InstallmentId";
                 LoanId = loan.LoanId,
                 MemberId = memberId,
                 PaidAt = GetEffectiveOccurredAt(),
-                Amount = totalPaid,
+                Amount = Money.Round(totalPaid),
                 IsApproved = true,
                 ApprovedAt = GetEffectiveOccurredAt(),
                 ApprovedBy = "admin",
@@ -7952,6 +8026,7 @@ WHERE InstallmentId = @InstallmentId";
 
             var journalDate = GetEffectiveOccurredAt().Date;
             var penaltyDailyRate = (loan.PenaltyAnnualRatePercent / 100m) / 365m;
+            long? lastPenaltyInstallmentId = null;
 
             foreach (var inst in installments)
             {
@@ -7961,8 +8036,9 @@ WHERE InstallmentId = @InstallmentId";
                 var instRemainingPrincipal = Math.Max(0m, inst.PrincipalAmount - inst.PaidPrincipal);
                 var instRemainingInterest = Math.Max(0m, inst.InterestAmount - inst.PaidInterest);
 
-                var allocPrincipal = Math.Min(instRemainingPrincipal, remainingToAllocatePrincipal);
-                var allocInterest = Math.Min(instRemainingInterest, remainingToAllocateInterest);
+                // همه مبالغ تخصیصی با سیاست واحد پول سیستم (ریال، بدون اعشار) گرد می‌شوند.
+                var allocPrincipal = Money.Round(Math.Min(instRemainingPrincipal, remainingToAllocatePrincipal));
+                var allocInterest = Money.Round(Math.Min(instRemainingInterest, remainingToAllocateInterest));
 
                 // Compute required penalty on the installment base amount as of journal date.
                 var dueDate = inst.DueDate.Date;
@@ -7972,12 +8048,17 @@ WHERE InstallmentId = @InstallmentId";
                     ? (baseRemainingBefore * penaltyDailyRate * overdueDays)
                     : 0m;
 
-                var requiredPenalty = ApplyLatePenalty ? potentialPenalty : 0m;
+                var requiredPenalty = ApplyLatePenalty ? Money.Round(potentialPenalty) : 0m;
 
-                var requiredPenaltyRemaining = Math.Max(0m, requiredPenalty - inst.PaidPenalty);
-                var allocPenalty = remainingToAllocatePenalty > 0m
-                    ? Math.Min(requiredPenaltyRemaining > 0m ? requiredPenaltyRemaining : remainingToAllocatePenalty, remainingToAllocatePenalty)
-                    : 0m;
+                // جریمه فقط برای همان قسطی تخصیص می‌یابد که واقعاً جریمه دارد.
+                // قبلاً باقی‌مانده‌ی کسری پرداخت (مثلاً ۰.۰۰۴ ریال) به قسط بعدی سرریز می‌شد،
+                // مبلغش در ستون ۲ رقمی صفر ذخیره می‌شد ولی وضعیت «نیمه‌پرداخت» می‌گرفت.
+                var requiredPenaltyRemaining = Money.NonNegative(requiredPenalty - inst.PaidPenalty);
+                var allocPenalty = 0m;
+                if (Money.IsPayable(remainingToAllocatePenalty) && Money.IsPayable(requiredPenaltyRemaining))
+                {
+                    allocPenalty = Money.Round(Math.Min(requiredPenaltyRemaining, remainingToAllocatePenalty));
+                }
 
                 if (allocPrincipal > 0m)
                 {
@@ -7993,22 +8074,23 @@ WHERE InstallmentId = @InstallmentId";
                 {
                     await _db.ExecuteAsync(sqlInsertAlloc, new { PaymentId = paymentId, InstallmentId = inst.InstallmentId, Type = 1, Amount = allocPenalty }, tx);
                     remainingToAllocatePenalty -= allocPenalty;
+                    lastPenaltyInstallmentId = inst.InstallmentId;
                 }
 
-                var newPaidPrincipal = inst.PaidPrincipal + allocPrincipal;
-                var newPaidInterest = inst.PaidInterest + allocInterest;
-                var newPaidPenalty = inst.PaidPenalty + allocPenalty;
+                var newPaidPrincipal = Money.Round(inst.PaidPrincipal + allocPrincipal);
+                var newPaidInterest = Money.Round(inst.PaidInterest + allocInterest);
+                var newPaidPenalty = Money.Round(inst.PaidPenalty + allocPenalty);
 
-                var isPrincipalPaid = newPaidPrincipal >= inst.PrincipalAmount - 0.01m;
-                var isInterestPaid = newPaidInterest >= inst.InterestAmount - 0.01m;
-                var isPenaltySatisfied = !ApplyLatePenalty || (newPaidPenalty >= requiredPenalty - 0.01m);
+                var isPrincipalPaid = newPaidPrincipal >= inst.PrincipalAmount - 0.5m;
+                var isInterestPaid = newPaidInterest >= inst.InterestAmount - 0.5m;
+                var isPenaltySatisfied = !ApplyLatePenalty || (newPaidPenalty >= requiredPenalty - 0.5m);
 
                 // If penalty enforcement is disabled, but the installment was overdue at journal date,
                 // record the unpaid penalty amount as waived/forgiven (Type=4) for future reporting.
                 if (!ApplyLatePenalty && isPrincipalPaid && isInterestPaid && potentialPenalty > 0m)
                 {
-                    var waived = Math.Max(0m, potentialPenalty - newPaidPenalty);
-                    if (waived > 0.01m)
+                    var waived = Money.NonNegative(Money.Round(potentialPenalty) - newPaidPenalty);
+                    if (Money.IsPayable(waived))
                     {
                         await _db.ExecuteAsync(sqlInsertAlloc, new { PaymentId = paymentId, InstallmentId = inst.InstallmentId, Type = 4, Amount = waived }, tx);
                     }
@@ -8038,56 +8120,48 @@ WHERE InstallmentId = @InstallmentId";
                 }
             }
 
-            if (remainingToAllocatePrincipal > 0.01m || remainingToAllocateInterest > 0.01m)
+            // اگر جریمهٔ سند از مجموع جریمهٔ محاسبه‌شدهٔ اقساط بیشتر باشد، باقی‌مانده به
+            // آخرین قسطی که جریمه گرفته اضافه می‌شود تا مبلغ پرداخت و تخصیص‌ها همیشه یکسان بمانند.
+            if (Money.IsPayable(remainingToAllocatePenalty) && lastPenaltyInstallmentId.HasValue)
+            {
+                var paddingPenalty = Money.Round(remainingToAllocatePenalty);
+                await _db.ExecuteAsync(sqlInsertAlloc, new
+                {
+                    PaymentId = paymentId,
+                    InstallmentId = lastPenaltyInstallmentId.Value,
+                    Type = 1,
+                    Amount = paddingPenalty
+                }, tx);
+                remainingToAllocatePenalty -= paddingPenalty;
+            }
+
+            if (Money.IsPayable(remainingToAllocatePrincipal) || Money.IsPayable(remainingToAllocateInterest))
             {
                 throw new InvalidOperationException("مبلغ پرداختی بیشتر از مانده اقساط است");
             }
+
+            // تضمین نهایی: مبلغ پرداخت همیشه برابر مجموع تخصیص‌های واقعی
+            // (اصل + سود + جریمه) است؛ بنابراین هیچ مغایرتی بین وام و سند نمی‌ماند.
+            await _db.ExecuteAsync(@"
+UPDATE p
+SET Amount = x.Total
+FROM dbo.LoanPayments p
+CROSS APPLY (
+    SELECT SUM(a.Amount) AS Total
+    FROM dbo.LoanPaymentAllocations a
+    WHERE a.PaymentId = p.PaymentId
+      AND a.Type IN (1, 2, 3)
+) x
+WHERE p.PaymentId = @paymentId", new { paymentId }, tx);
 
             await UpdateLoanStatusFromInstallmentsAsync(loan.LoanId, tx);
         }
     }
 
-    private async Task UpdateLoanStatusFromInstallmentsAsync(long loanId, IDbTransaction tx)
-    {
-        if (loanId <= 0)
-            return;
-
-        const string sqlRemaining = @"SELECT COUNT(1) FROM dbo.LoanInstallments WHERE LoanId = @loanId AND Status <> 3";
-        var remainingCount = await _db.ExecuteScalarAsync<int>(sqlRemaining, new { loanId }, tx);
-
-        const string sqlHasPayments = @"SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.LoanPayments WHERE LoanId = @loanId) THEN 1 ELSE 0 END";
-        var hasPayments = await _db.ExecuteScalarAsync<int>(sqlHasPayments, new { loanId }, tx);
-
-        const string sqlHasDisbursement = @"
-SELECT CASE WHEN EXISTS (
-    SELECT 1
-    FROM dbo.vw_ApprovedJournals j
-    WHERE j.Notes LIKE '%LoanDisburse%'
-      AND j.Notes LIKE CONCAT('%Loan:', @loanId, '%')
-) THEN 1 ELSE 0 END";
-        var hasDisbursement = await _db.ExecuteScalarAsync<int>(sqlHasDisbursement, new { loanId }, tx);
-
-        // Status lifecycle:
-        // 2 = Approved (آماده پرداخت)
-        // 3 = Disbursed (پرداخت شده / دارای تراکنش)
-        // 5 = Settled (تسویه شده)
-        if (remainingCount <= 0)
-        {
-            const string sqlSetSettled = @"UPDATE dbo.Loans SET Status = 5, UpdatedAt = GETUTCDATE() WHERE LoanId = @loanId AND Status <> 5";
-            await _db.ExecuteAsync(sqlSetSettled, new { loanId }, tx);
-            return;
-        }
-
-        if (hasPayments == 1 || hasDisbursement == 1)
-        {
-            const string sqlSetDisbursed = @"UPDATE dbo.Loans SET Status = 3, UpdatedAt = GETUTCDATE() WHERE LoanId = @loanId AND Status <> 3";
-            await _db.ExecuteAsync(sqlSetDisbursed, new { loanId }, tx);
-            return;
-        }
-
-        const string sqlSetApproved = @"UPDATE dbo.Loans SET Status = 2, UpdatedAt = GETUTCDATE() WHERE LoanId = @loanId AND Status <> 2";
-        await _db.ExecuteAsync(sqlSetApproved, new { loanId }, tx);
-    }
+    // هم‌ترازسازی کامل دفتر وام: مبالغ پرداخت‌شده، وضعیت اقساط و وضعیت کل وام
+    // همه از روی تخصیص‌های پرداخت (منبع واحد حقیقت) بازسازی می‌شوند.
+    private Task UpdateLoanStatusFromInstallmentsAsync(long loanId, IDbTransaction tx)
+        => LoanLedger.ReconcileAsync(_db, loanId, tx);
 
     // متد لینک کردن رسید به سند پس از ثبت موفق
     private async Task LinkReceiptToJournalAsync(long receiptId, long journalId)

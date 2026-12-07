@@ -308,7 +308,8 @@ ORDER BY t.OccurredAt DESC, t.TransactionId DESC;";
             int limit = 80,
             DateTime? cursorOccurredAt = null,
             long? cursorTransactionId = null,
-            long? cursorJournalId = null)
+            long? cursorJournalId = null,
+            string? cursorRootCode = null)
         {
             if (subsidiaryCodes == null || subsidiaryCodes.Count == 0) return Array.Empty<MemberSimpleTransactionRow>();
             subsidiaryCodes = subsidiaryCodes.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -343,11 +344,25 @@ SELECT TOP (@limit)
     MAX(NULLIF(jl.Description,'')) AS Description,
     ISNULL(NULLIF(t.Notes, ''), j.Notes) AS Notes
     ,CASE
-        WHEN MAX(CASE WHEN x.RootCode IN ('1301','1302') THEN 1 ELSE 0 END) = 1 THEN
+        WHEN x.RootCodeGroup = '1301' THEN
             CASE
                 WHEN SUM(CASE WHEN x.RootCode IN ('1301','1302') THEN ISNULL(jl.Debit,0) ELSE 0 END) > 0
                     THEN N'پرداخت وام'
+                WHEN SUM(SUM(CASE WHEN x.RootCode IN ('2201','2202') THEN ISNULL(jl.Debit,0) ELSE 0 END)) OVER (PARTITION BY j.JournalId, x.MemberCode) > 0
+                    THEN N'برداشت قسط وام'
                 ELSE N'واریز قسط وام'
+            END
+        WHEN x.RootCodeGroup = '2201' THEN
+            CASE
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) > 0 THEN N'واریز سپرده'
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) < 0 THEN N'برداشت سپرده'
+                ELSE N'-'
+            END
+        WHEN x.RootCodeGroup = '2202' THEN
+            CASE
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) > 0 THEN N'سود سپرده'
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) < 0 THEN N'برداشت سود سپرده'
+                ELSE N'-'
             END
         ELSE
             CASE
@@ -397,6 +412,7 @@ WHERE (
             AND (
                 ISNULL(t.TransactionId, 0) < ISNULL(@cursorTransactionId, 0)
                 OR (ISNULL(t.TransactionId, 0) = ISNULL(@cursorTransactionId, 0) AND j.JournalId < ISNULL(@cursorJournalId, 0))
+                OR (ISNULL(t.TransactionId, 0) = ISNULL(@cursorTransactionId, 0) AND j.JournalId = ISNULL(@cursorJournalId, 0) AND x.RootCodeGroup < ISNULL(@cursorRootCode, ''))
             )
         )
       )
@@ -414,7 +430,8 @@ ORDER BY
         ELSE COALESCE(t.OccurredAt, j.OccurredAt)
     END DESC,
     ISNULL(t.TransactionId, 0) DESC,
-    j.JournalId DESC;";
+    j.JournalId DESC,
+    x.RootCodeGroup DESC;";
 
             try
             {
@@ -426,7 +443,8 @@ ORDER BY
                     limit,
                     cursorOccurredAt,
                     cursorTransactionId,
-                    cursorJournalId
+                    cursorJournalId,
+                    cursorRootCode
                 });
                 return rows.ToList();
             }
@@ -465,11 +483,25 @@ SELECT TOP (@limit)
     MAX(NULLIF(jl.Description,'')) AS Description,
     ISNULL(NULLIF(t.Notes, ''), j.Notes) AS Notes
     ,CASE
-        WHEN MAX(CASE WHEN x.RootCode IN ('1301','1302') THEN 1 ELSE 0 END) = 1 THEN
+        WHEN x.RootCodeGroup = '1301' THEN
             CASE
                 WHEN SUM(CASE WHEN x.RootCode IN ('1301','1302') THEN ISNULL(jl.Debit,0) ELSE 0 END) > 0
                     THEN N'پرداخت وام'
+                WHEN SUM(SUM(CASE WHEN x.RootCode IN ('2201','2202') THEN ISNULL(jl.Debit,0) ELSE 0 END)) OVER (PARTITION BY j.JournalId, x.MemberCode) > 0
+                    THEN N'برداشت قسط وام'
                 ELSE N'واریز قسط وام'
+            END
+        WHEN x.RootCodeGroup = '2201' THEN
+            CASE
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) > 0 THEN N'واریز سپرده'
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) < 0 THEN N'برداشت سپرده'
+                ELSE N'-'
+            END
+        WHEN x.RootCodeGroup = '2202' THEN
+            CASE
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) > 0 THEN N'سود سپرده'
+                WHEN (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) < 0 THEN N'برداشت سود سپرده'
+                ELSE N'-'
             END
         ELSE
             CASE
@@ -518,6 +550,7 @@ WHERE (
             AND (
                 ISNULL(t.TransactionId, 0) < ISNULL(@cursorTransactionId, 0)
                 OR (ISNULL(t.TransactionId, 0) = ISNULL(@cursorTransactionId, 0) AND j.JournalId < ISNULL(@cursorJournalId, 0))
+                OR (ISNULL(t.TransactionId, 0) = ISNULL(@cursorTransactionId, 0) AND j.JournalId = ISNULL(@cursorJournalId, 0) AND x.RootCodeGroup < ISNULL(@cursorRootCode, ''))
             )
         )
       )
@@ -535,7 +568,8 @@ ORDER BY
         ELSE COALESCE(t.OccurredAt, j.OccurredAt)
     END DESC,
     ISNULL(t.TransactionId, 0) DESC,
-    j.JournalId DESC;";
+    j.JournalId DESC,
+    x.RootCodeGroup DESC;";
 
                 var rows = await _connection.QueryAsync<MemberSimpleTransactionRow>(fallbackSql, new
                 {
@@ -545,7 +579,8 @@ ORDER BY
                     limit,
                     cursorOccurredAt,
                     cursorTransactionId,
-                    cursorJournalId
+                    cursorJournalId,
+                    cursorRootCode
                 });
                 return rows.ToList();
             }
@@ -1714,10 +1749,11 @@ ORDER BY ABS(SUM(jl.Debit - jl.Credit)) DESC, a.Code";
             ELSE N'سند'
         END AS TypeName,
         x.MemberCode AS MemberCode,
+        x.RootCodeGroup AS RootCodeGroup,
         MAX(NULLIF(jl.Description,'')) AS Description,
         ISNULL(NULLIF(t.Notes, ''), j.Notes) AS Notes,
         (SUM(ISNULL(jl.Credit,0)) - SUM(ISNULL(jl.Debit,0))) AS Net,
-        MAX(CASE WHEN x.RootCode IN ('1301','1302') THEN 1 ELSE 0 END) AS IsLoan,
+        SUM(CASE WHEN x.RootCode IN ('2201','2202') THEN ISNULL(jl.Debit,0) ELSE 0 END) AS DepositDebit,
         SUM(CASE WHEN x.RootCode = '1301' THEN ISNULL(jl.Debit,0) ELSE 0 END) AS LoanPrincipalDebit,
         SUM(CASE WHEN x.RootCode IN ('1301','1302') THEN ISNULL(jl.Debit,0) ELSE 0 END) AS LoanDebit,
         SUM(CASE WHEN x.RootCode IN ('1301','1302') THEN ISNULL(jl.Credit,0) ELSE 0 END) AS LoanCredit,
@@ -1732,7 +1768,11 @@ ORDER BY ABS(SUM(jl.Debit - jl.Credit)) DESC, a.Code";
     CROSS APPLY (
         SELECT
             CASE WHEN a1.Code IN @codes THEN a1.Code ELSE a2.Code END AS MemberCode,
-            CASE WHEN a1.Code IN ('2201','2202','1301','1302') THEN a1.Code ELSE a2.Code END AS RootCode
+            CASE WHEN a1.Code IN ('2201','2202','1301','1302') THEN a1.Code ELSE a2.Code END AS RootCode,
+            CASE
+                WHEN (CASE WHEN a1.Code IN ('2201','2202','1301','1302') THEN a1.Code ELSE a2.Code END) IN ('1301','1302') THEN '1301'
+                ELSE (CASE WHEN a1.Code IN ('2201','2202','1301','1302') THEN a1.Code ELSE a2.Code END)
+            END AS RootCodeGroup
     ) x
     LEFT JOIN dbo.Transactions t ON t.TransactionId = j.TransactionId
     WHERE (
@@ -1745,16 +1785,17 @@ ORDER BY ABS(SUM(jl.Debit - jl.Credit)) DESC, a.Code";
                 THEN COALESCE(t.CreatedAt, j.CreatedAt, t.OccurredAt, j.OccurredAt)
             ELSE COALESCE(t.OccurredAt, j.OccurredAt)
         END,
-        ISNULL(t.TypeId, 0), x.MemberCode,
+        ISNULL(t.TypeId, 0), x.MemberCode, x.RootCodeGroup,
         ISNULL(NULLIF(t.Notes, ''), j.Notes)
 ),
 tx_running AS (
     SELECT
         *,
-        SUM(DepositPrincipalNet) OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC ROWS UNBOUNDED PRECEDING) AS RunningDepositPrincipal,
-        SUM(DepositInterestNet)  OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC ROWS UNBOUNDED PRECEDING) AS RunningDepositInterest,
-        SUM(LoanPrincipalNet)    OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC ROWS UNBOUNDED PRECEDING) AS RunningLoanPrincipal,
-        SUM(LoanInterestNet)     OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC ROWS UNBOUNDED PRECEDING) AS RunningLoanInterest
+        SUM(DepositDebit) OVER (PARTITION BY JournalId, MemberCode) AS JournalDepositDebit,
+        SUM(DepositPrincipalNet) OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC, RootCodeGroup ASC ROWS UNBOUNDED PRECEDING) AS RunningDepositPrincipal,
+        SUM(DepositInterestNet)  OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC, RootCodeGroup ASC ROWS UNBOUNDED PRECEDING) AS RunningDepositInterest,
+        SUM(LoanPrincipalNet)    OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC, RootCodeGroup ASC ROWS UNBOUNDED PRECEDING) AS RunningLoanPrincipal,
+        SUM(LoanInterestNet)     OVER (PARTITION BY MemberCode ORDER BY OccurredAt ASC, TransactionId ASC, JournalId ASC, RootCodeGroup ASC ROWS UNBOUNDED PRECEDING) AS RunningLoanInterest
     FROM tx_base
 )
 SELECT
@@ -1764,7 +1805,7 @@ SELECT
     TypeId,
     TypeName,
     CASE
-        WHEN IsLoan = 1 THEN
+        WHEN RootCodeGroup = '1301' THEN
             CASE
                 WHEN LoanDebit > 0 THEN LoanPrincipalDebit
                 ELSE LoanCredit
@@ -1773,10 +1814,23 @@ SELECT
     END AS Amount,
     Net,
     CASE
-        WHEN IsLoan = 1 THEN
+        WHEN RootCodeGroup = '1301' THEN
             CASE
                 WHEN LoanDebit > 0 THEN N'پرداخت وام'
+                WHEN JournalDepositDebit > 0 THEN N'برداشت قسط وام'
                 ELSE N'واریز قسط وام'
+            END
+        WHEN RootCodeGroup = '2201' THEN
+            CASE
+                WHEN Net > 0 THEN N'واریز سپرده'
+                WHEN Net < 0 THEN N'برداشت سپرده'
+                ELSE N'-'
+            END
+        WHEN RootCodeGroup = '2202' THEN
+            CASE
+                WHEN Net > 0 THEN N'سود سپرده'
+                WHEN Net < 0 THEN N'برداشت سود سپرده'
+                ELSE N'-'
             END
         ELSE
             CASE
@@ -1797,7 +1851,7 @@ SELECT
 FROM tx_running
 WHERE (@fromDate IS NULL OR OccurredAt >= @fromDate)
   AND (@toDate IS NULL OR OccurredAt < DATEADD(DAY, 1, @toDate))
-ORDER BY OccurredAt DESC, TransactionId DESC, JournalId DESC;";
+ORDER BY OccurredAt DESC, TransactionId DESC, JournalId DESC, RootCodeGroup DESC;";
 
             var rows = await _connection.QueryAsync<MemberTransactionWithBalanceRow>(sql, new
             {

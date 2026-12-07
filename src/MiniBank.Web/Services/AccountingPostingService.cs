@@ -157,6 +157,9 @@ public class AccountingPostingService
 
                 if (amt == 0) { lineNo++; continue; }
 
+                // سیاست واحد پول: همه مبالغ سند به ریال (بدون اعشار) ثبت می‌شوند.
+                amt = Money.Round(amt);
+
                 decimal debit = ((int)l.Side) == 1 ? amt : 0m;
                 decimal credit = ((int)l.Side) == 2 ? amt : 0m;
 

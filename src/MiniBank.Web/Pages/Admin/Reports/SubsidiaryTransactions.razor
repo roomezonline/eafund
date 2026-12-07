@@ -118,6 +118,20 @@
     }
     .back-btn:hover { background: rgba(79, 70, 229, 0.16); }
 
+    .lines-view-btn {
+        padding: 8px 12px;
+        border: 1px solid #4338ca;
+        border-radius: 10px;
+        background: #4f46e5;
+        color: #ffffff;
+        cursor: pointer;
+        font-weight: 800;
+        font-size: 12px;
+        white-space: nowrap;
+        box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24);
+    }
+    .lines-view-btn:hover { background: #4338ca; }
+
     .refresh-btn {
         padding: 8px 12px;
         border: 1px solid #d1d5db;
@@ -375,18 +389,6 @@
         background: #ffffff;
     }
 
-    .journal-lines-table table tbody tr.current-subsidiary-line td {
-        background: #DCFCE7 !important;
-        border-top-color: #16A34A !important;
-        border-bottom-color: #16A34A !important;
-        border-left-color: #16A34A !important;
-        border-right-color: #16A34A !important;
-    }
-
-    .journal-lines-table table tbody tr.current-subsidiary-line td:first-child {
-        box-shadow: inset 4px 0 0 #16A34A;
-    }
-
     .amount-td {
         direction: ltr;
         font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
@@ -420,6 +422,7 @@
         .subsidiary-badge { padding: 6px 8px; border-radius: 10px; }
         .subsidiary-badge .code { padding: 3px 6px; border-radius: 8px; }
         .back-btn { padding: 7px 10px; border-radius: 10px; }
+        .lines-view-btn { padding: 7px 10px; border-radius: 10px; }
         .history-filters { padding: 10px; }
         .filter-row { grid-template-columns: 1fr; }
 
@@ -444,9 +447,14 @@
             <h2><i class="fas fa-history"></i> ریز تراکنش‌های @LevelLabel</h2>
         </div>
         <div class="header-sub-row">
-            <button class="back-btn" @onclick="GoBack">
-                <i class="fas fa-arrow-right"></i> بازگشت
-            </button>
+            <div class="history-actions">
+                <button class="back-btn" @onclick="GoBack">
+                    <i class="fas fa-arrow-right"></i> بازگشت
+                </button>
+                <button class="lines-view-btn" title="نمایش همهٔ خطوط این حساب در یک صفحه" @onclick="GoToLinesView">
+                    <i class="fas fa-list-ol"></i> گردش جدید
+                </button>
+            </div>
 
             @if (!string.IsNullOrWhiteSpace(_accountCode) || !string.IsNullOrWhiteSpace(_accountName))
             {
@@ -683,12 +691,21 @@
                                                     </thead>
                                                     <tbody>
                                                         @{
+                                                            // فقط خطوط مرتبط با حسابی که گردش آن باز شده نمایش داده می‌شود؛
+                                                            // بقیهٔ خطوط سند پنهان می‌شوند. اگر کد تفضیلی مشخص نباشد یا
+                                                            // تطبیقی پیدا نشود، برای خالی نماندن جدول همهٔ خطوط نمایش داده می‌شوند.
+                                                            var matchedLines = string.IsNullOrWhiteSpace(_currentSubsidiaryCode)
+                                                                ? new List<TrialBalanceRepository.JournalLineHistoryItem>()
+                                                                : journal.Lines.Where(IsCurrentSubsidiaryLine).ToList();
+                                                            var isFiltered = matchedLines.Count > 0;
+                                                            var displayLines = isFiltered ? matchedLines : journal.Lines;
+
                                                             var lineIdx = 0;
                                                         }
-                                                        @foreach (var line in journal.Lines)
+                                                        @foreach (var line in displayLines)
                                                         {
                                                             lineIdx++;
-                                                            <tr class="@(IsCurrentSubsidiaryLine(line) ? "current-subsidiary-line" : "")">
+                                                            <tr>
                                                                 <td>@lineIdx</td>
                                                                 <td>@line.JournalLineId</td>
                                                                 <td>@line.MoeenCode</td>
@@ -702,14 +719,14 @@
                                                         }
 
                                                         @{
-                                                            var totalDebit = journal.Lines.Sum(x => x.Debit);
-                                                            var totalCredit = journal.Lines.Sum(x => x.Credit);
+                                                            var totalDebit = displayLines.Sum(x => x.Debit);
+                                                            var totalCredit = displayLines.Sum(x => x.Credit);
                                                         }
 
                                                         <tr style="background: #e0f2fe; font-weight: 900;">
-                                                            <td colspan="6" style="text-align:center;">جمع و موازنه</td>
-                                                            <td class="amount-td debit-amount totals-debit-bg">@totalDebit.ToString("N0")</td>
-                                                            <td class="amount-td credit-amount totals-credit-bg">@totalCredit.ToString("N0")</td>
+                                                            <td colspan="6" style="text-align:center;">@(isFiltered ? "جمع" : "جمع و موازنه")</td>
+                                                            <td class="amount-td debit-amount @(isFiltered ? "" : "totals-debit-bg")">@(totalDebit > 0 || !isFiltered ? totalDebit.ToString("N0") : "-")</td>
+                                                            <td class="amount-td credit-amount @(isFiltered ? "" : "totals-credit-bg")">@(totalCredit > 0 || !isFiltered ? totalCredit.ToString("N0") : "-")</td>
                                                             <td style="text-align:center; white-space: nowrap;">-</td>
                                                         </tr>
                                                     </tbody>
@@ -983,6 +1000,22 @@
     private void GoBack()
     {
         Nav.NavigateTo("/admin/reports/trial-balance");
+    }
+
+    private void GoToLinesView()
+    {
+        var url = $"/admin/reports/subsidiary-lines/{AccountId}" +
+                  $"?fromDate={Uri.EscapeDataString(FromDate)}" +
+                  $"&toDate={Uri.EscapeDataString(ToDate)}" +
+                  $"&level={LevelQ ?? 4}";
+
+        if (TafsiliAccountIdQ.HasValue)
+            url += $"&tafsiliAccountId={TafsiliAccountIdQ.Value}";
+
+        if (IncludeChildren)
+            url += "&includeChildren=true";
+
+        Nav.NavigateTo(url);
     }
 
     private bool IsCurrentSubsidiaryLine(TrialBalanceRepository.JournalLineHistoryItem line)

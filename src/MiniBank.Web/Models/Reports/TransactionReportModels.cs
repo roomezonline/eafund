@@ -196,6 +196,7 @@ namespace MiniBank.Web.Models.Reports
         public decimal Net { get; set; }
         public string? Operation { get; set; }
         public string MemberCode { get; set; } = string.Empty;
+        public string? RootCode { get; set; }
         public string? Description { get; set; }
         public string? Notes { get; set; }
     }

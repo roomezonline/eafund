@@ -659,6 +659,33 @@ namespace MiniBank.Web.Infrastructure.Repositories
             public long JournalId { get; set; }
         }
 
+        /// <summary>
+        /// یک ردیف «خط دفتر» برای نمای خطوط‌محور؛ برخلاف JournalHeaderItem هر خط سند یک ردیف مستقل است.
+        /// </summary>
+        public class JournalLineLedgerItem
+        {
+            public long JournalLineId { get; set; }
+            public long LineNumber { get; set; }
+            public long JournalId { get; set; }
+            public int? DocumentNumber { get; set; }
+            public DateTime OccurredAt { get; set; }
+            public string Notes { get; set; } = string.Empty;
+            public string CreatedBy { get; set; } = string.Empty;
+            public byte? DocumentType { get; set; }
+            public string? TransactionType { get; set; }
+            public byte? PayChannel { get; set; }
+            public string? CounterpartyName { get; set; }
+            public string DisplayName { get; set; } = string.Empty;
+
+            public string MoeenCode { get; set; } = string.Empty;
+            public string MoeenName { get; set; } = string.Empty;
+            public string SubsidiaryCode { get; set; } = string.Empty;
+            public string SubsidiaryName { get; set; } = string.Empty;
+            public string Description { get; set; } = string.Empty;
+            public decimal Debit { get; set; }
+            public decimal Credit { get; set; }
+        }
+
         public async Task<List<JournalHeaderItem>> GetJournalHeadersByAccountAsync(long accountId, DateTime? from = null, DateTime? to = null)
         {
             using var connection = CreateConnection();
@@ -849,6 +876,129 @@ namespace MiniBank.Web.Infrastructure.Repositories
                 ORDER BY OccurredAt DESC, j.JournalId DESC";
 
             var result = await connection.QueryAsync<JournalHeaderItem>(sql, new { moeenAccountId, tafsiliAccountId, from, to });
+            return result.ToList();
+        }
+
+        /// <summary>
+        /// واکشی خط‌به‌خط دفتر برای یک حساب/تفضیلی با همان سه حالت فیلتر گزارش ریز تراکنش‌ها.
+        /// این متد کاملاً مستقل است و هیچ‌کدام از کوئری‌های موجود گزارش را تغییر نمی‌دهد.
+        /// </summary>
+        public async Task<List<JournalLineLedgerItem>> GetJournalLineLedgerAsync(
+            long accountId,
+            long? tafsiliAccountId,
+            int? level,
+            bool includeChildren,
+            DateTime? from = null,
+            DateTime? to = null)
+        {
+            using var connection = CreateConnection();
+
+            // هم‌خوان با SubsidiaryTransactions.razor:
+            // 1) حالت معین + تفضیلی  => ParentAccountId = معین AND AccountId = تفضیلی
+            // 2) شامل زیرحساب‌ها        => CTE بازگشتی روی Accounts
+            // 3) حالت عادی               => AccountId = حساب
+            var useMoeenTafsili = tafsiliAccountId.HasValue && (level ?? 4) == 3;
+            var useChildren = !useMoeenTafsili && includeChildren;
+
+            var cte = useChildren
+                ? @";WITH acc AS (
+                        SELECT a.AccountId
+                        FROM dbo.Accounts a
+                        WHERE a.AccountId = @accountId AND a.IsActive = 1
+
+                        UNION ALL
+
+                        SELECT c.AccountId
+                        FROM dbo.Accounts c
+                        INNER JOIN acc p ON c.ParentAccountId = p.AccountId
+                        WHERE c.IsActive = 1
+                    )"
+                : string.Empty;
+
+            var accountFilter = useMoeenTafsili
+                ? "jl.ParentAccountId = @accountId AND jl.AccountId = @tafsiliAccountId"
+                : useChildren
+                    ? "EXISTS (SELECT 1 FROM acc x WHERE x.AccountId = jl.AccountId OR x.AccountId = jl.ParentAccountId)"
+                    : "jl.AccountId = @accountId";
+
+            var sql = cte + @"
+                SELECT
+                    jl.JournalLineId,
+                    jl.[LineNo] AS LineNumber,
+                    jl.JournalId,
+                    j.DocumentNumber,
+                    CAST(j.OccurredAt AS DATE) AS OccurredAt,
+                    ISNULL(j.Notes, ISNULL(t.Notes, N'')) AS Notes,
+                    j.CreatedBy,
+
+                    COALESCE(hr1.DocumentType, hr2.DocumentType) AS DocumentType,
+                    COALESCE(hr1.TransactionType, hr2.TransactionType) AS TransactionType,
+                    COALESCE(hr1.PayChannel, hr2.PayChannel) AS PayChannel,
+                    COALESCE(hr1.CounterpartyName, hr2.CounterpartyName) AS CounterpartyName,
+
+                    CASE
+                        WHEN COALESCE(hr1.DocumentType, hr2.DocumentType) = 1 THEN
+                            COALESCE(h.Name, hr1.CounterpartyName, hr2.CounterpartyName, N'-')
+                        ELSE
+                            COALESCE(hr1.CounterpartyName, hr2.CounterpartyName, N'-')
+                    END AS DisplayName,
+
+                    CASE
+                        WHEN ma.AccountId IS NOT NULL THEN COALESCE(ma.Code, '-')
+                        WHEN a.Level = 3 THEN COALESCE(a.Code, '-')
+                        ELSE '-'
+                    END AS MoeenCode,
+                    CASE
+                        WHEN ma.AccountId IS NOT NULL THEN COALESCE(ma.Name, 'Unknown')
+                        WHEN a.Level = 3 THEN COALESCE(a.Name, 'Unknown')
+                        ELSE N'تفصیلی مستقل'
+                    END AS MoeenName,
+                    CASE
+                        WHEN a.Level = 4 THEN COALESCE(a.Code, '-')
+                        ELSE '-'
+                    END AS SubsidiaryCode,
+                    CASE
+                        WHEN a.Level = 4 THEN COALESCE(a.Name, '-')
+                        ELSE '-'
+                    END AS SubsidiaryName,
+
+                    ISNULL(jl.Description, N'') AS Description,
+                    jl.Debit,
+                    jl.Credit
+
+                FROM dbo.JournalLines jl
+                INNER JOIN dbo.vw_ApprovedJournals j ON jl.JournalId = j.JournalId
+                LEFT JOIN dbo.Accounts a ON jl.AccountId = a.AccountId
+                LEFT JOIN dbo.Accounts ma ON ma.AccountId = jl.ParentAccountId
+                LEFT JOIN dbo.Transactions t ON t.TransactionId = j.TransactionId
+                LEFT JOIN dbo.HouseholdReceipts hr1 ON hr1.HouseholdReceiptId = t.ParentReceiptId
+                LEFT JOIN (
+                    SELECT x.ExternalRef, x.DocumentType, x.TransactionType, x.PayChannel, x.CounterpartyName, x.TargetHouseholdId
+                    FROM (
+                        SELECT
+                            hr.ExternalRef,
+                            hr.DocumentType,
+                            hr.TransactionType,
+                            hr.PayChannel,
+                            hr.CounterpartyName,
+                            hr.TargetHouseholdId,
+                            ROW_NUMBER() OVER (PARTITION BY hr.ExternalRef ORDER BY hr.HouseholdReceiptId) AS rn
+                        FROM dbo.HouseholdReceipts hr
+                        WHERE hr.ExternalRef LIKE 'J:%'
+                    ) x
+                    WHERE x.rn = 1
+                ) hr2 ON hr2.ExternalRef = CONCAT('J:', j.JournalId)
+                LEFT JOIN dbo.Households h ON h.HouseholdId = COALESCE(hr1.TargetHouseholdId, hr2.TargetHouseholdId)
+                WHERE " + accountFilter + @"
+                    AND (@from IS NULL OR j.OccurredAt >= @from)
+                    AND (@to IS NULL OR j.OccurredAt < DATEADD(DAY, 1, @to))
+                ORDER BY j.OccurredAt ASC, j.JournalId ASC, jl.[LineNo] ASC"
+                + (useChildren ? " OPTION (MAXRECURSION 200)" : string.Empty);
+
+            var result = await connection.QueryAsync<JournalLineLedgerItem>(
+                sql,
+                new { accountId, tafsiliAccountId, from, to });
+
             return result.ToList();
         }
 

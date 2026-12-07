@@ -112,6 +112,12 @@ namespace MiniBank.Web.Services
             public decimal Interest { get; set; }
             public decimal Total => Principal + Interest;
 
+            /// <summary>درصد کارمزد واردشده توسط مدیر (نسبت به اصل وام).</summary>
+            public decimal CommissionPercent { get; set; }
+
+            /// <summary>مبلغ کارمزد محاسبه‌شده به ریال.</summary>
+            public decimal Commission { get; set; }
+
             public sealed class Line
             {
                 public int LineNo { get; set; }
@@ -123,6 +129,9 @@ namespace MiniBank.Web.Services
                 public string Title { get; set; } = string.Empty;
                 public decimal Debit { get; set; }
                 public decimal Credit { get; set; }
+
+                /// <summary>این خط مربوط به کارمزد است (برای نمایش/محاسبهٔ زندهٔ سمت کلاینت).</summary>
+                public bool IsCommission { get; set; }
             }
 
             public List<Line> Lines { get; set; } = new();
@@ -140,10 +149,12 @@ namespace MiniBank.Web.Services
             public List<DisbursementJournalPreview.Line> Lines { get; set; } = new();
         }
 
-        public async Task<DisbursementJournalPreview> BuildDisbursementJournalPreviewAsync(long loanId)
+        public async Task<DisbursementJournalPreview> BuildDisbursementJournalPreviewAsync(long loanId, decimal commissionPercent = 0m)
         {
             if (loanId <= 0)
                 throw new InvalidOperationException("شناسه وام معتبر نیست");
+
+            commissionPercent = NormalizeCommissionPercent(commissionPercent);
 
             if (_connection.State != ConnectionState.Open)
                 _connection.Open();
@@ -165,6 +176,9 @@ namespace MiniBank.Web.Services
             var acc230101 = await GetAccountInfoByCodeAsync("230101", null);
             var parent1201 = await GetAccountInfoByCodeAsync("1201", null);
             var acc120101 = await GetAccountInfoByCodeAsync("120101", null);
+            var parent2202 = await GetAccountInfoByCodeAsync("2202", null);
+            var parent4104 = await GetAccountInfoByCodeAsync("4104", null);
+            var acc444444 = await GetAccountInfoByCodeAsync("444444", null);
 
             if (parent1301.AccountId <= 0) throw new InvalidOperationException("حساب 1301 یافت نشد");
             if (parent1302.AccountId <= 0) throw new InvalidOperationException("حساب 1302 یافت نشد");
@@ -179,8 +193,18 @@ namespace MiniBank.Web.Services
                 MemberId = loan.MemberId,
                 MemberName = memberName,
                 Principal = Math.Round(loan.Principal, 0, MidpointRounding.AwayFromZero),
-                Interest = Math.Round(interest, 0, MidpointRounding.AwayFromZero)
+                Interest = Math.Round(interest, 0, MidpointRounding.AwayFromZero),
+                CommissionPercent = commissionPercent
             };
+
+            preview.Commission = ComputeCommissionAmount(preview.Principal, commissionPercent);
+
+            if (preview.Commission > 0m)
+            {
+                if (parent2202.AccountId <= 0) throw new InvalidOperationException("حساب 2202 یافت نشد");
+                if (parent4104.AccountId <= 0) throw new InvalidOperationException("حساب 4104 یافت نشد");
+                if (acc444444.AccountId <= 0) throw new InvalidOperationException("حساب 444444 یافت نشد");
+            }
 
             preview.Lines.Add(new DisbursementJournalPreview.Line
             {
@@ -230,6 +254,38 @@ namespace MiniBank.Web.Services
                 Debit = 0m,
                 Credit = preview.Principal
             });
+
+            // دو خط کارمزد (فقط وقتی درصد کارمزد بزرگ‌تر از صفر باشد).
+            // بدهکار: 2202 / تفصیلی عضو وام‌گیرنده — بستانکار: 4104 / 444444
+            if (preview.Commission > 0m)
+            {
+                preview.Lines.Add(new DisbursementJournalPreview.Line
+                {
+                    LineNo = 5,
+                    ParentCode = parent2202.Code,
+                    ParentName = parent2202.Name,
+                    AccountCode = memberSubsidiary.Code,
+                    AccountName = memberName,
+                    DisplaySubsidiary = $"{memberSubsidiary.Code} - {memberName}",
+                    Title = "کارمزد وام (بدهکار)",
+                    Debit = preview.Commission,
+                    Credit = 0m,
+                    IsCommission = true
+                });
+                preview.Lines.Add(new DisbursementJournalPreview.Line
+                {
+                    LineNo = 6,
+                    ParentCode = parent4104.Code,
+                    ParentName = parent4104.Name,
+                    AccountCode = acc444444.Code,
+                    AccountName = acc444444.Name,
+                    DisplaySubsidiary = $"{acc444444.Code} - {acc444444.Name}",
+                    Title = "کارمزد وام (بستانکار)",
+                    Debit = 0m,
+                    Credit = preview.Commission,
+                    IsCommission = true
+                });
+            }
 
             return preview;
         }
@@ -625,10 +681,12 @@ namespace MiniBank.Web.Services
             return preview;
         }
 
-        public async Task<long> PostDisbursementJournalAsync(long loanId, string? notes, string createdBy)
+        public async Task<long> PostDisbursementJournalAsync(long loanId, string? notes, string createdBy, decimal commissionPercent = 0m)
         {
             if (loanId <= 0)
                 throw new InvalidOperationException("شناسه وام معتبر نیست");
+
+            commissionPercent = NormalizeCommissionPercent(commissionPercent);
 
             if (string.IsNullOrWhiteSpace(createdBy))
                 createdBy = "admin";
@@ -656,6 +714,7 @@ namespace MiniBank.Web.Services
 
                 var principal = Math.Round(loan.Principal, 0, MidpointRounding.AwayFromZero);
                 var interest = Math.Round(await ComputeLoanInterestAsync(loan, tx), 0, MidpointRounding.AwayFromZero);
+                var commission = ComputeCommissionAmount(principal, commissionPercent);
 
                 // IMPORTANT: while a local transaction is pending on this connection, every command must use the same transaction.
                 // AccountsRepository does not accept a tx, so resolve subsidiary account directly with this tx.
@@ -679,6 +738,9 @@ namespace MiniBank.Web.Services
                 var acc230101 = await GetAccountIdByCodeAsync("230101", tx);
                 var parent1201 = await GetAccountIdByCodeAsync("1201", tx);
                 var acc120101 = await GetAccountIdByCodeAsync("120101", tx);
+                var parent2202 = commission > 0m ? await GetAccountIdByCodeAsync("2202", tx) : 0L;
+                var parent4104 = commission > 0m ? await GetAccountIdByCodeAsync("4104", tx) : 0L;
+                var acc444444 = commission > 0m ? await GetAccountIdByCodeAsync("444444", tx) : 0L;
 
                 if (parent1301 <= 0) throw new InvalidOperationException("حساب 1301 یافت نشد");
                 if (parent1302 <= 0) throw new InvalidOperationException("حساب 1302 یافت نشد");
@@ -686,6 +748,12 @@ namespace MiniBank.Web.Services
                 if (acc230101 <= 0) throw new InvalidOperationException("حساب 230101 یافت نشد");
                 if (parent1201 <= 0) throw new InvalidOperationException("حساب 1201 یافت نشد");
                 if (acc120101 <= 0) throw new InvalidOperationException("حساب 120101 یافت نشد");
+                if (commission > 0m)
+                {
+                    if (parent2202 <= 0) throw new InvalidOperationException("حساب 2202 یافت نشد");
+                    if (parent4104 <= 0) throw new InvalidOperationException("حساب 4104 یافت نشد");
+                    if (acc444444 <= 0) throw new InvalidOperationException("حساب 444444 یافت نشد");
+                }
 
                 var occurredAt = loan.DisbursedAt;
                 var journalNotes = $"{notes} | LoanDisburse | Loan:{loanId} | Member:{loan.MemberId}";
@@ -738,6 +806,41 @@ namespace MiniBank.Web.Services
                     credit: principal,
                     description: notes,
                     tx: tx);
+
+                // 5) 2202 / member subsidiary : Commission debit
+                // 6) 4104 / 444444 : Commission credit
+                // کارمزد فقط وقتی درصد بزرگ‌تر از صفر باشد ثبت می‌شود و به‌صورت
+                // یک جفت بدهکار/بستانکار مساوی، ماندهٔ سند را به هم نمی‌زند.
+                if (commission > 0m)
+                {
+                    var percentText = commissionPercent == 1m
+                        ? "یک"
+                        : commissionPercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                    var commissionDebitNote = $"بابت برداشت {percentText} درصد کارمزد پرداخت وام از نامبرده";
+                    var commissionCreditNote = $"بابت {percentText} درصد کارمزد پرداخت وام به اعضاء";
+
+                    await _journalLinesRepo.AddLineAsync(
+                        journalId: journalId,
+                        lineNo: 5,
+                        accountId: memberSubsidiaryAccountId.Value,
+                        parentAccountId: parent2202,
+                        memberId: loan.MemberId,
+                        debit: commission,
+                        credit: 0m,
+                        description: commissionDebitNote,
+                        tx: tx);
+
+                    await _journalLinesRepo.AddLineAsync(
+                        journalId: journalId,
+                        lineNo: 6,
+                        accountId: acc444444,
+                        parentAccountId: parent4104,
+                        memberId: null,
+                        debit: 0m,
+                        credit: commission,
+                        description: commissionCreditNote,
+                        tx: tx);
+                }
 
                 // Update status to Disbursed
                 await _connection.ExecuteAsync(
@@ -1118,6 +1221,8 @@ WHERE InstallmentId = @InstallmentId;";
                     }, tx);
                 }
 
+                await LoanLedger.ReconcileAsync(_connection, loanId, tx);
+
                 await _connection.ExecuteAsync(
                     "UPDATE dbo.Loans SET Status = @st, UpdatedAt = GETUTCDATE() WHERE LoanId = @loanId",
                     new { st = (byte)LoanStatus.Settled, loanId },
@@ -1167,6 +1272,19 @@ WHERE InstallmentId = @InstallmentId;";
 
             return row ?? (0, string.Empty, string.Empty);
         }
+
+        private static decimal NormalizeCommissionPercent(decimal percent)
+        {
+            if (percent < 0m || percent > 100m)
+                throw new InvalidOperationException("درصد کارمزد باید بین ۰ تا ۱۰۰ باشد");
+
+            // درصد کارمزد حداکثر دو رقم اعشار دارد (مثلاً 1.55).
+            return Math.Round(percent, 2, MidpointRounding.AwayFromZero);
+        }
+
+        /// <summary>مبلغ کارمزد = درصد واردشده × اصل وام، گردشده به ریال.</summary>
+        private static decimal ComputeCommissionAmount(decimal principal, decimal percent)
+            => percent <= 0m ? 0m : Money.Round(principal * percent / 100m);
 
         private async Task<decimal> ComputeLoanInterestAsync(Loan loan, IDbTransaction? tx)
         {
@@ -1527,7 +1645,7 @@ VALUES (@PaymentId, @InstallmentId, @Type, @Amount, GETUTCDATE());";
                 if (paidPenalty < 0m) paidPenalty = 0m;
 
                 // Allocate only principal+interest, not penalty.
-                var remainingTotal = Math.Max(0m, pay.Amount - paidPenalty);
+                var remainingTotal = Money.NonNegative(Money.Round(pay.Amount) - paidPenalty);
                 if (remainingTotal <= 0m)
                     continue;
 
@@ -1539,7 +1657,7 @@ VALUES (@PaymentId, @InstallmentId, @Type, @Amount, GETUTCDATE());";
                     var instRemI = Math.Max(0m, inst.InterestAmount - paidIByInstId[inst.InstallmentId]);
                     if (instRemI > 0m && remainingTotal > 0m)
                     {
-                        var allocI = Math.Min(instRemI, remainingTotal);
+                        var allocI = Money.Round(Math.Min(instRemI, remainingTotal));
                         if (allocI > 0m)
                         {
                             await _connection.ExecuteAsync(sqlInsertAlloc, new
@@ -1557,7 +1675,7 @@ VALUES (@PaymentId, @InstallmentId, @Type, @Amount, GETUTCDATE());";
                     var instRemP = Math.Max(0m, inst.PrincipalAmount - paidPByInstId[inst.InstallmentId]);
                     if (instRemP > 0m && remainingTotal > 0m)
                     {
-                        var allocP = Math.Min(instRemP, remainingTotal);
+                        var allocP = Money.Round(Math.Min(instRemP, remainingTotal));
                         if (allocP > 0m)
                         {
                             await _connection.ExecuteAsync(sqlInsertAlloc, new
@@ -2081,48 +2199,8 @@ VALUES (
 
                     await ReallocatePrincipalAndInterestAllocationsAsync(loanId, tx);
 
-                    // Recompute Paid*/Status from allocations and update loan status (does not touch journals)
-                    const string sqlRecomputeInstallments = @"
-UPDATE li
-SET
-  PaidPrincipal = ISNULL(x.PaidPrincipal, 0),
-  PaidInterest = ISNULL(x.PaidInterest, 0),
-  PaidPenalty = ISNULL(x.PaidPenalty, 0),
-  Status = CASE
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0)) <= 0 THEN 1
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0)) >= (li.PrincipalAmount + li.InterestAmount) - 0.01 THEN 3
-    ELSE 2
-  END
-FROM dbo.LoanInstallments li
-OUTER APPLY (
-  SELECT
-    SUM(CASE WHEN a.Type = 3 THEN a.Amount ELSE 0 END) AS PaidPrincipal,
-    SUM(CASE WHEN a.Type = 2 THEN a.Amount ELSE 0 END) AS PaidInterest,
-    SUM(CASE WHEN a.Type = 1 THEN a.Amount ELSE 0 END) AS PaidPenalty
-  FROM dbo.LoanPaymentAllocations a
-  JOIN dbo.LoanPayments p ON p.PaymentId = a.PaymentId
-  WHERE p.LoanId = li.LoanId
-    AND a.InstallmentId = li.InstallmentId
-) x
-WHERE li.LoanId = @loanId;";
-
-                    await _connection.ExecuteAsync(sqlRecomputeInstallments, new { loanId }, tx);
-
-                    const string sqlUpdateLoanStatus = @"
-UPDATE l
-SET
-  Status = CASE
-    WHEN r.RemainingCount <= 0 THEN 5
-    WHEN p.HasPayments = 1 THEN 3
-    ELSE 2
-  END,
-  UpdatedAt = GETUTCDATE()
-FROM dbo.Loans l
-CROSS APPLY (SELECT COUNT(1) AS RemainingCount FROM dbo.LoanInstallments WHERE LoanId = l.LoanId AND Status <> 3) r
-CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.LoanPayments WHERE LoanId = l.LoanId) THEN 1 ELSE 0 END AS HasPayments) p
-WHERE l.LoanId = @loanId;";
-
-                    await _connection.ExecuteAsync(sqlUpdateLoanStatus, new { loanId }, tx);
+                    // هم‌ترازسازی Paid*/Status اقساط و وضعیت وام از روی تخصیص‌ها
+                    await LoanLedger.ReconcileAsync(_connection, loanId, tx);
 
                     const string sqlSumPaidPrincipal = @"
 SELECT ISNULL(SUM(a.Amount),0)

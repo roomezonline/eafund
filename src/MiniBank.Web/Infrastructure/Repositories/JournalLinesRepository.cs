@@ -1,6 +1,7 @@
 using Dapper;
 using System.Data;
 using MiniBank.Web.Models;
+using MiniBank.Web.Services;
 using System.Data.Common;
 
 namespace MiniBank.Web.Infrastructure.Repositories
@@ -14,6 +15,10 @@ namespace MiniBank.Web.Infrastructure.Repositories
 
         public async Task<long> AddLineAsync(long journalId, int lineNo, long accountId, long? memberId, decimal debit, decimal credit, string? description = null, long? loanId = null)
         {
+            // سیاست واحد پول: همه مبالغ سند به ریال (بدون اعشار) ثبت می‌شوند.
+            debit = Money.Round(debit);
+            credit = Money.Round(credit);
+
             const string sql = @"
                 INSERT INTO dbo.JournalLines (JournalId, [LineNo], AccountId, MemberId, Debit, Credit, Description, LoanId)
                 VALUES (@journalId, @lineNo, @accountId, @memberId, @debit, @credit, @description, @loanId);
@@ -24,6 +29,10 @@ namespace MiniBank.Web.Infrastructure.Repositories
 
         public async Task<long> AddLineAsync(long journalId, int lineNo, long accountId, long? parentAccountId, long? memberId, decimal debit, decimal credit, string? description = null, IDbTransaction? tx = null, long? loanId = null)
         {
+            // سیاست واحد پول: همه مبالغ سند به ریال (بدون اعشار) ثبت می‌شوند.
+            debit = Money.Round(debit);
+            credit = Money.Round(credit);
+
             await EnsureOpenAsync();
             var hasParent = await HasParentAccountIdAsync(tx);
             if (!hasParent)

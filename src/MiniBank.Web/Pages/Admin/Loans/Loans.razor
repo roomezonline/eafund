@@ -384,12 +384,16 @@
                           var summaryInst = (instForSummary ?? new List<LoanInstallment>()).OrderBy(x => x.InstallmentNo).ToList();
 
                           var totalInstallments = summaryInst.Count;
-                          var paidInstallments = summaryInst.Count(x => x.Status == LoanInstallmentStatus.Paid);
+                          // وضعیت واقعی هر قسط از روی مبالغ پرداخت‌شده محاسبه می‌شود، نه ستون Status
+                          // (که ممکن است از داده‌های قدیمی ناهم‌خوان باشد).
+                          var isPaidInst = (LoanInstallment x) =>
+                            (x.PaidPrincipal + x.PaidInterest) >= (x.PrincipalAmount + x.InterestAmount) - 0.5m;
+                          var paidInstallments = summaryInst.Count(isPaidInst);
                           var remainingInstallments = Math.Max(0, totalInstallments - paidInstallments);
 
                           var firstDue = item.FirstDueDate;
                           var lastDue = summaryInst.Count > 0 ? summaryInst[^1].DueDate : (DateTime?)null;
-                          var firstUnpaidDue = summaryInst.FirstOrDefault(x => x.Status != LoanInstallmentStatus.Paid)?.DueDate;
+                          var firstUnpaidDue = summaryInst.FirstOrDefault(x => !isPaidInst(x))?.DueDate;
 
                           var paidToDate = summaryInst.Sum(x => x.PaidPrincipal + x.PaidInterest + x.PaidPenalty);
                           var paidPrincipalToDate = summaryInst.Sum(x => x.PaidPrincipal);
@@ -618,9 +622,9 @@
                                   // For Paid installments, remainingBase becomes 0 and penaltyAmount will be 0.
                                   // To keep the table transparent, show the historical settled penalty
                                   // (paid + waived) for Paid installments.
-                                  var computedStatus = (instRemainingPrincipal <= 0.01m && instRemainingInterest <= 0.01m)
+                                  var computedStatus = (instRemainingPrincipal <= 0m && instRemainingInterest <= 0m)
                                     ? LoanInstallmentStatus.Paid
-                                    : (it.PaidPrincipal + it.PaidInterest + it.PaidPenalty > 0m ? LoanInstallmentStatus.PartiallyPaid : LoanInstallmentStatus.Unpaid);
+                                    : ((it.PaidPrincipal + it.PaidInterest + it.PaidPenalty) >= 1m ? LoanInstallmentStatus.PartiallyPaid : LoanInstallmentStatus.Unpaid);
 
                                   var effectivePenalty = computedStatus == LoanInstallmentStatus.Paid
                                     ? (it.PaidPenalty + waivedPenalty)
@@ -685,7 +689,7 @@
                                     <td class="amount-td td-paid">@ToMoney(paidAmount)</td>
                                     <td class="amount-td">@ToMoney(remainingInstallment)</td>
                                     <td>
-                                      <span class="status-badge @ToInstallmentBadge(it.Status)">@ToInstallmentStatusText(it.Status)</span>
+                                      <span class="status-badge @ToInstallmentBadge(computedStatus)">@ToInstallmentStatusText(computedStatus)</span>
                                     </td>
                                     <td class="reason-td">
                                       @reasonMarkup
@@ -775,6 +779,7 @@
         <button type="button" class="loan-disburse-modal-close" @onclick="CloseDisburseConfirm">×</button>
       </div>
 
+      <div class="loan-disburse-modal-body">
       @if (_disburseLoading)
       {
         <div class="loading-container">در حال آماده‌سازی...</div>
@@ -790,6 +795,39 @@
           <div><strong>عضو:</strong> @_disbursePreview.MemberName</div>
           <div><strong>اصل:</strong> @ToMoney(_disbursePreview.Principal)</div>
           <div><strong>سود:</strong> @ToMoney(_disbursePreview.Interest)</div>
+          <div><strong>کارمزد:</strong> @ToMoney(_disburseCommissionAmount)</div>
+        </div>
+
+        <div class="loan-disburse-commission">
+          <label class="loan-disburse-commission-label" for="loan-disburse-commission-input">
+            <span class="loan-disburse-commission-dot" aria-hidden="true"></span>
+            <span class="loan-disburse-commission-title">درصد کارمزد وام</span>
+            <span class="loan-disburse-commission-sub">نسبت به اصل وام</span>
+          </label>
+
+          <div class="loan-disburse-commission-row">
+            <span class="loan-disburse-commission-field">
+              <input id="loan-disburse-commission-input" class="loan-disburse-commission-input"
+                     value="@_disburseCommissionPercentText" @oninput="OnDisburseCommissionInput"
+                     @onblur="OnDisburseCommissionBlur"
+                     type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" dir="ltr"
+                     data-max-decimals="2" />
+              <span class="loan-disburse-commission-unit">%</span>
+            </span>
+
+            <span class="loan-disburse-commission-eq" aria-hidden="true">=</span>
+
+            <span class="loan-disburse-commission-amount">
+              <span class="loan-disburse-commission-amount-label">مبلغ کارمزد</span>
+              <strong>@ToMoney(_disburseCommissionAmount)</strong>
+              <span class="loan-disburse-commission-amount-unit">ریال</span>
+            </span>
+          </div>
+
+          <div class="loan-disburse-commission-hint">
+            با تغییر درصد، مبلغ کارمزد و دو خط سند به‌صورت زنده محاسبه می‌شوند
+            (بدهکار: ۲۲۰۲ / تفصیلی عضو — بستانکار: ۴۱۰۴ / ۴۴۴۴۴۴). برای حذف کارمزد، درصد را صفر کنید.
+          </div>
         </div>
 
         <div class="loan-disburse-notes">
@@ -810,14 +848,25 @@
               </tr>
             </thead>
             <tbody>
-              @foreach (var l in _disbursePreview.Lines.OrderBy(x => x.LineNo))
+              @{
+                // نمایش همیشه ابتدا همهٔ خطوط بدهکار و سپس همهٔ خطوط بستانکار،
+                // و در هر گروه به ترتیب شمارهٔ خط.
+                var journalRows = _disbursePreview.Lines
+                  .Where(x => !(x.IsCommission && !_disburseShowCommissionLines))
+                  .OrderBy(x => x.Debit > 0m ? 0 : 1)
+                  .ThenBy(x => x.LineNo)
+                  .ToList();
+                var journalRowIndex = 0;
+              }
+              @foreach (var l in journalRows)
               {
+                journalRowIndex++;
                 var mainText = string.IsNullOrWhiteSpace(l.ParentName) ? l.ParentCode : $"{l.ParentCode} - {l.ParentName}";
                 var subText = !string.IsNullOrWhiteSpace(l.DisplaySubsidiary)
                   ? l.DisplaySubsidiary
                   : (string.IsNullOrWhiteSpace(l.AccountName) ? l.AccountCode : $"{l.AccountCode} - {l.AccountName}");
                 <tr>
-                  <td class="cell-center">@l.LineNo</td>
+                  <td class="cell-center">@journalRowIndex</td>
                   <td class="loan-jp-main">@mainText</td>
                   <td class="loan-jp-sub">@subText</td>
                   <td class="amount-td">@ToMoney(l.Debit)</td>
@@ -828,7 +877,11 @@
             </tbody>
           </table>
         </div>
+      }
+      </div>
 
+      @if (!_disburseLoading && _disbursePreview != null)
+      {
         <div class="loan-disburse-modal-actions">
           <button type="button" class="loan-disburse-cancel" @onclick="CloseDisburseConfirm" disabled="@_disbursePostingBusy">انصراف</button>
           <button type="button" class="loan-disburse-confirm" @onclick="ConfirmDisburseAsync" disabled="@_disbursePostingBusy">@(_disbursePostingBusy ? "در حال ثبت..." : "تایید و ثبت سند")</button>
@@ -1153,6 +1206,10 @@
   private bool _disbursePostingBusy;
   private long _disburseLoanId;
   private string _disburseNotes = string.Empty;
+  private string _disburseCommissionPercentText = "1";
+  private decimal _disburseCommissionPercent = 1m;
+  private decimal _disburseCommissionAmount;
+  private bool _disburseShowCommissionLines;
   private LoanService.DisbursementJournalPreview? _disbursePreview;
 
   private readonly Dictionary<long, List<LoanInstallment>> _installments = new();
@@ -1399,12 +1456,18 @@
     _disbursePostingBusy = false;
     _disburseLoanId = loanId;
     _disburseNotes = $"صدور سند پرداخت وام #{loanId}";
+    _disburseCommissionPercentText = "1";
+    _disburseCommissionPercent = 1m;
+    _disburseCommissionAmount = 0m;
+    _disburseShowCommissionLines = false;
     _disbursePreview = null;
     StateHasChanged();
 
     try
     {
-      _disbursePreview = await LoanService.BuildDisbursementJournalPreviewAsync(loanId);
+      _disbursePreview = await LoanService.BuildDisbursementJournalPreviewAsync(loanId, _disburseCommissionPercent);
+      _disburseCommissionAmount = _disbursePreview.Commission;
+      _disburseShowCommissionLines = _disbursePreview.Commission > 0m;
 
       var member = await MemberRepo.GetByIdAsync(_disbursePreview.MemberId);
       var displayName = _disbursePreview.MemberName;
@@ -1516,6 +1579,10 @@
     _disbursePreview = null;
     _disburseLoanId = 0;
     _disburseNotes = string.Empty;
+    _disburseCommissionPercentText = "1";
+    _disburseCommissionPercent = 1m;
+    _disburseCommissionAmount = 0m;
+    _disburseShowCommissionLines = false;
     StateHasChanged();
   }
 
@@ -1526,12 +1593,123 @@
     _disbursePreview = null;
     _disburseLoanId = 0;
     _disburseNotes = string.Empty;
+    _disburseCommissionPercentText = "1";
+    _disburseCommissionPercent = 1m;
+    _disburseCommissionAmount = 0m;
+    _disburseShowCommissionLines = false;
     StateHasChanged();
   }
 
   private void OnDisburseNotesInput(ChangeEventArgs e)
   {
     _disburseNotes = e.Value?.ToString() ?? string.Empty;
+  }
+
+  /// <summary>
+  /// ورودی درصد را به حداکثر دو رقم اعشار محدود می‌کند (ارقام اضافی همان لحظه حذف می‌شوند،
+  /// نه اینکه گرد شوند) تا مقدار نمایش‌داده‌شده و مقدار محاسبه‌شده همیشه یکسان باشند.
+  /// </summary>
+  private static string SanitizePercentText(string? text)
+  {
+    var s = DateTimeExtensions.NormalizeDigits(text ?? string.Empty)
+      .Trim()
+      .Replace(",", ".")
+      .Replace('٫', '.');
+
+    var sb = new System.Text.StringBuilder(s.Length);
+    var dotSeen = false;
+    var decimalDigits = 0;
+
+    foreach (var ch in s)
+    {
+      if (ch >= '0' && ch <= '9')
+      {
+        if (dotSeen)
+        {
+          if (decimalDigits < 2)
+          {
+            sb.Append(ch);
+            decimalDigits++;
+          }
+        }
+        else
+        {
+          sb.Append(ch);
+        }
+      }
+      else if (ch == '.' && !dotSeen)
+      {
+        dotSeen = true;
+        sb.Append(ch);
+      }
+    }
+
+    return sb.ToString();
+  }
+
+  private void OnDisburseCommissionInput(ChangeEventArgs e)
+  {
+    var text = e.Value?.ToString() ?? string.Empty;
+    var sanitized = SanitizePercentText(text);
+    _disburseCommissionPercentText = sanitized;
+
+    if (sanitized.Length == 0)
+    {
+      _disburseCommissionPercent = 0m;
+      ApplyCommissionToPreview();
+      return;
+    }
+
+    if (!decimal.TryParse(sanitized, NumberStyles.Number, CultureInfo.InvariantCulture, out var percent))
+    {
+      // ورودی ناتمام/نامعتبر؛ مقدار معتبر قبلی حفظ می‌شود تا مبالغ نپرند.
+      return;
+    }
+
+    if (percent < 0m) percent = 0m;
+    if (percent > 100m) percent = 100m;
+
+    _disburseCommissionPercent = percent;
+    ApplyCommissionToPreview();
+  }
+
+  /// <summary>پس از پایان تایپ، درصد را به حداکثر دو رقم اعشار یکسان‌سازی می‌کند.</summary>
+  private void OnDisburseCommissionBlur()
+  {
+    _disburseCommissionPercentText = _disburseCommissionPercent
+      .ToString("0.##", CultureInfo.InvariantCulture);
+    ApplyCommissionToPreview();
+  }
+
+  /// <summary>
+  /// محاسبهٔ زندهٔ کارمزد نسبت به اصل وام؛ همان فرمول سمت سرور
+  /// (درصد × اصل ÷ ۱۰۰، گرد به ریال) تا پیش‌نمایش و سند ثبت‌شده یکسان باشند.
+  /// </summary>
+  private void ApplyCommissionToPreview()
+  {
+    if (_disbursePreview == null) return;
+
+    var commission = Money.Round(_disbursePreview.Principal * _disburseCommissionPercent / 100m);
+    _disbursePreview.CommissionPercent = _disburseCommissionPercent;
+    _disbursePreview.Commission = commission;
+    _disburseCommissionAmount = commission;
+    _disburseShowCommissionLines = commission > 0m;
+
+    foreach (var line in _disbursePreview.Lines.Where(x => x.IsCommission))
+    {
+      if (line.LineNo == 5)
+      {
+        line.Debit = commission;
+        line.Credit = 0m;
+      }
+      else if (line.LineNo == 6)
+      {
+        line.Debit = 0m;
+        line.Credit = commission;
+      }
+    }
+
+    StateHasChanged();
   }
 
   private async Task ConfirmDisburseAsync()
@@ -1544,7 +1722,7 @@
       _disbursePostingBusy = true;
       StateHasChanged();
 
-      var jid = await LoanService.PostDisbursementJournalAsync(_disburseLoanId, _disburseNotes, "admin");
+      var jid = await LoanService.PostDisbursementJournalAsync(_disburseLoanId, _disburseNotes, "admin", _disburseCommissionPercent);
       Toasts.Success($"سند با موفقیت ثبت شد (#{jid})");
       _disbursePostingBusy = false;
       CloseDisburseConfirmForce();

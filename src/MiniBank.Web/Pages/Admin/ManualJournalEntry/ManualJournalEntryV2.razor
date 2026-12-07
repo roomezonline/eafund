@@ -385,6 +385,75 @@
         filter: brightness(0.98);
     }
 
+    /* دکمه‌های بالای فرم (خالی کردن فرم + بازگشت به داشبورد) در یک ردیف دو ستونه فول‌عرض */
+    .stage1-top-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        align-items: stretch;
+        width: 100%;
+        margin: 10px 0;
+        /* کمی فاصله از لبه‌های چپ و راست کادر تا دکمه‌ها به حاشیه نچسبند */
+        padding: 0 8px;
+        box-sizing: border-box;
+    }
+
+    .stage1-top-actions > button {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .stage1-top-actions.single-col {
+        grid-template-columns: 1fr;
+    }
+
+    .clear-form-btn {
+        background: #fff1f2;
+        color: #be123c;
+        border: 1.5px solid #fda4af;
+        border-radius: 14px;
+        padding: 10px 16px;
+        min-height: 44px;
+        font-size: 13px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+        cursor: pointer;
+        box-shadow: 0 8px 18px rgba(190, 18, 60, 0.10);
+        transition: all 0.2s ease;
+    }
+
+    .clear-form-btn:hover {
+        background: #ffe4e6;
+        transform: translateY(-1px);
+    }
+
+    .clear-form-btn:active {
+        transform: translateY(0);
+    }
+
+    /* در عرض‌های کم، متن دکمه‌ها در همان دو ستون جا شود */
+    @@media (max-width: 480px) {
+        .stage1-top-actions {
+            gap: 6px;
+            padding: 0 6px;
+        }
+
+        .stage1-top-actions > button {
+            font-size: 11.5px;
+            padding: 8px 6px;
+            gap: 5px;
+            white-space: normal;
+            line-height: 1.4;
+        }
+    }
+
     /* Mobile Responsive */
     @@media (max-width: 768px) {
         .multi-step-container {
@@ -1065,22 +1134,36 @@
     }
 
     .allocation-member-snapshot {
+        /* نوار تمام‌عرض زیر ردیف تا همه‌ی اعداد در یک خط و وسط‌چین نمایش داده شوند */
+        flex: 1 0 100%;
+        width: 100%;
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 4px;
+        align-items: center;
+        gap: 6px 8px;
         margin-top: 2px;
+        padding-top: 6px;
+        border-top: 1px dashed #c7d2fe;
     }
 
     .allocation-member-snapshot-item {
-        padding: 2px 8px;
+        padding: 3px 10px;
         border-radius: 999px;
         border: 1px solid #e2e8f0;
         background: #f8fafc;
         color: #334155;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 800;
         white-space: nowrap;
+        line-height: 1.6;
+    }
+
+    .allocation-member-snapshot-item b {
+        font-weight: 900;
+        font-size: 1.12em;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.2px;
     }
 
     .allocation-member-snapshot-item.allocation-member-snapshot-principal {
@@ -1101,6 +1184,18 @@
         color: #065f46;
     }
 
+    .allocation-member-snapshot-item.allocation-member-snapshot-loan {
+        background: #fff7ed;
+        border-color: #fed7aa;
+        color: #c2410c;
+    }
+
+    .allocation-member-snapshot-item.allocation-member-snapshot-emi {
+        background: #f5f3ff;
+        border-color: #ddd6fe;
+        color: #6d28d9;
+    }
+
     /* در موبایل ردیف تخصیص به یک ستون تمام‌عرض تبدیل می‌شود تا چیدمان نامنظم نشود */
     @@media (max-width: 768px) {
         .allocation-row {
@@ -1118,12 +1213,25 @@
         }
 
         .allocation-member-snapshot {
+            display: flex;
             flex-direction: column;
             align-items: stretch;
+            flex: 0 0 auto;
+            width: 100%;
+            gap: 4px;
+            padding-top: 6px;
         }
 
         .allocation-member-snapshot-item {
-            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            gap: 8px;
+            border-radius: 10px;
+            padding: 5px 9px;
+            text-align: right;
+            white-space: nowrap;
         }
     }
 
@@ -1728,10 +1836,22 @@
         <span class="blue-text">عملیات ثبت مرحله ای اسناد حسابداری</span>
     </div>
 
-    <div style="margin: 10px 0; display: flex; justify-content: center;">
-        <button class="dashboard-return-btn" @onclick="ReturnToDashboard">
-            <i class="fas fa-home"></i> بازگشت به داشبورد
-        </button>
+    <div class="stage1-top-actions @(_historyOnly ? "single-col" : "")">
+        @if (!_historyOnly)
+        {
+            <button class="dashboard-return-btn" @onclick="ReturnToDashboard">
+                <i class="fas fa-home"></i> بازگشت به داشبورد
+            </button>
+            <button type="button" class="clear-form-btn" @onclick="RequestClearForm" title="پاک کردن تمام اطلاعات واردشده و پیش‌نویس ذخیره‌شده">
+                <i class="fas fa-eraser"></i> خالی کردن فرم
+            </button>
+        }
+        else
+        {
+            <button class="dashboard-return-btn" @onclick="ReturnToDashboard">
+                <i class="fas fa-home"></i> بازگشت به داشبورد
+            </button>
+        }
     </div>
     
    
@@ -1915,14 +2035,6 @@
                                                     Searchable="true"
                                                     SearchPlaceholder="جستجوی عضو..."
                                                     Items="@allocationMemberItems" />
-                                        @if (GetAllocationMemberSnapshot(row.MemberId) is { } memberSnapshot)
-                                        {
-                                            <div class="allocation-member-snapshot">
-                                                <span class="allocation-member-snapshot-item allocation-member-snapshot-principal">اصل سپرده: @FormatMoney(memberSnapshot.NetPrincipal)</span>
-                                                <span class="allocation-member-snapshot-item allocation-member-snapshot-interest">سود سپرده: @FormatMoney(memberSnapshot.NetInterest)</span>
-                                                <span class="allocation-member-snapshot-item allocation-member-snapshot-total">خالص سپرده: @FormatMoney(memberSnapshot.TotalNet)</span>
-                                            </div>
-                                        }
                                     </div>
 
                                     <div class="allocation-row-cell">
@@ -1964,6 +2076,23 @@
                                             }
                                         </label>
                                     </div>
+
+                                    @if (GetAllocationMemberSnapshot(row.MemberId) is { } memberSnapshot)
+                                    {
+                                        <div class="allocation-member-snapshot">
+                                            <span class="allocation-member-snapshot-item allocation-member-snapshot-principal">اصل سپرده: <b>@FormatMoney(memberSnapshot.NetPrincipal)</b></span>
+                                            <span class="allocation-member-snapshot-item allocation-member-snapshot-interest">سود سپرده: <b>@FormatMoney(memberSnapshot.NetInterest)</b></span>
+                                            <span class="allocation-member-snapshot-item allocation-member-snapshot-total">خالص سپرده: <b>@FormatMoney(memberSnapshot.TotalNet)</b></span>
+                                            @if (memberSnapshot.ActiveLoan is { } activeLoan)
+                                            {
+                                                <span class="allocation-member-snapshot-item allocation-member-snapshot-loan">مانده وام: <b>@FormatMoney(activeLoan.RemainingTotal)</b></span>
+                                                @if (activeLoan.EmiAmount > 0m)
+                                                {
+                                                    <span class="allocation-member-snapshot-item allocation-member-snapshot-emi">مبلغ قسط: <b>@FormatMoney(activeLoan.EmiAmount)</b></span>
+                                                }
+                                            }
+                                        </div>
+                                    }
                                 </div>
                             }
 
@@ -2062,9 +2191,12 @@
             <i class="fas fa-arrow-left"></i>
         </button>
 
-         <div style="display: flex; justify-content: center; margin-top: 16px;">
+         <div class="stage1-top-actions" style="margin-top: 16px;">
             <button class="dashboard-return-btn" @onclick="ReturnToDashboard">
                 <i class="fas fa-home"></i> بازگشت به داشبورد
+            </button>
+            <button type="button" class="clear-form-btn" @onclick="RequestClearForm" title="پاک کردن تمام اطلاعات واردشده و پیش‌نویس ذخیره‌شده">
+                <i class="fas fa-eraser"></i> خالی کردن فرم
             </button>
         </div>
     </div>
@@ -2449,6 +2581,19 @@
   OnConfirm="@ConfirmDeleteReceipt"
   OnCancel="@CancelDeleteReceipt" />
 
+@* Clear stage 1 form confirmation dialog *@
+<DsConfirm
+  Show="@showClearFormConfirmDialog"
+  Title="خالی کردن فرم مرحله اول"
+  Variant="danger"
+  ConfirmText="پاک کن"
+  CancelText="انصراف"
+  StackButtons="false"
+  ShowWarning="true"
+  Message="تمام اطلاعات واردشده و پیش‌نویس ذخیره‌شده روی این دستگاه پاک می‌شود. این عمل قابل بازگشت نیست."
+  OnConfirm="@ConfirmClearForm"
+  OnCancel="@CancelClearForm" />
+
 @* Delete journal confirmation dialog *@
 <DsConfirm
   Show="@showDeleteJournalConfirmDialog"
@@ -2595,6 +2740,9 @@
     // Delete confirmation dialog state
     private bool showDeleteConfirmDialog = false;
     private long receiptIdToDelete = 0;
+
+    // Clear form confirmation dialog state
+    private bool showClearFormConfirmDialog = false;
 
     // Journal edit/delete confirmation dialog state
     private bool showDeleteJournalConfirmDialog = false;
@@ -4347,6 +4495,46 @@ ORDER BY jl.JournalLineId";
         return Task.CompletedTask;
     }
 
+    // دکمه خالی کردن فرم: اگر اطلاعاتی وارد شده باشد، اول تایید می‌گیرد تا داده‌ای از دست نرود.
+    private void RequestClearForm()
+    {
+        if (!HasStage1FormData())
+        {
+            ClearForm();
+            Toast.Success("فرم خالی بود و پیش‌نویس ذخیره‌شده روی این دستگاه پاک شد.");
+            return;
+        }
+
+        showClearFormConfirmDialog = true;
+    }
+
+    private bool HasStage1FormData()
+        => currentPendingReceiptId.HasValue
+           || editingReceiptId.HasValue
+           || editingJournalId.HasValue
+           || !string.IsNullOrWhiteSpace(selectedDocumentType)
+           || !string.IsNullOrWhiteSpace(selectedTransactionType)
+           || !string.IsNullOrWhiteSpace(selectedFamily)
+           || !string.IsNullOrWhiteSpace(selectedChannel)
+           || !string.IsNullOrWhiteSpace(selectedGeneralTemplateId)
+           || selectedTemplateMode != TemplateModeNone
+           || !string.IsNullOrWhiteSpace(counterpartyName)
+           || !string.IsNullOrWhiteSpace(amountTotalInput)
+           || !string.IsNullOrWhiteSpace(documentNotes)
+           || allocationRows.Count > 0;
+
+    private void CancelClearForm()
+    {
+        showClearFormConfirmDialog = false;
+    }
+
+    private void ConfirmClearForm()
+    {
+        showClearFormConfirmDialog = false;
+        ClearForm();
+        Toast.Success("فرم و پیش‌نویس ذخیره‌شده روی این دستگاه پاک شد.");
+    }
+
     private void ClearForm()
     {
         // کلید پیش‌نویس باید پیش از پاک‌شدن شناسه رسید خوانده شود تا نسخه مربوط به همان رسید حذف شود.
@@ -5217,18 +5405,19 @@ SELECT CAST(SCOPE_IDENTITY() AS BIGINT);";
 
     private static async Task ApplyLoanPaymentsForJournalAsync(IDbConnection connection, long journalId, IDbTransaction tx)
     {
-        // Load journal lines with account codes
+        // خطوط سند را با کد حساب می‌خوانیم. خطوط جریمه/سود ممکن است تفصیلی عضو نداشته باشند،
+        // بنابراین فیلتر MemberId را در SQL نمی‌گذاریم و در کد به عضو وام نسبت می‌دهیم.
         const string sqlLines = @"
 SELECT jl.MemberId, jl.Debit, jl.Credit, a.Code AS AccountCode
 FROM dbo.JournalLines jl
 INNER JOIN dbo.Accounts a ON a.AccountId = COALESCE(jl.ParentAccountId, jl.AccountId)
-WHERE jl.JournalId = @journalId AND jl.MemberId IS NOT NULL";
-        var lines = (await connection.QueryAsync<(long MemberId, decimal Debit, decimal Credit, string AccountCode)>(
+WHERE jl.JournalId = @journalId";
+        var lines = (await connection.QueryAsync<(long? MemberId, decimal Debit, decimal Credit, string AccountCode)>(
             sqlLines, new { journalId }, tx)).ToList();
 
         var loanMembers = lines
-            .Where(l => l.AccountCode is "1301" or "1302" or "4101" or "4102")
-            .Select(l => l.MemberId)
+            .Where(l => l.MemberId.HasValue && l.AccountCode is "1301" or "1302" or "4101" or "4102")
+            .Select(l => l.MemberId!.Value)
             .Distinct()
             .ToList();
 
@@ -5238,33 +5427,111 @@ WHERE jl.JournalId = @journalId AND jl.MemberId IS NOT NULL";
         var hasDebit1301 = lines.Any(l => l.AccountCode == "1301" && l.Debit > 0);
         if (hasDebit1301) return;
 
-        var pc = new System.Globalization.PersianCalendar();
-
         foreach (var memberId in loanMembers)
         {
             // Get loan
             var loan = await connection.QuerySingleOrDefaultAsync<dynamic>(
-                "SELECT TOP 1 LoanId, MemberId, Principal AS LoanAmount FROM dbo.Loans WHERE MemberId = @mid AND Status IN (2,3,4,5) ORDER BY LoanId DESC",
+                "SELECT TOP 1 LoanId, MemberId, Principal AS LoanAmount, PenaltyAnnualRatePercent FROM dbo.Loans WHERE MemberId = @mid AND Status IN (2,3,4,5) ORDER BY LoanId DESC",
                 new { mid = memberId }, tx);
             if (loan == null) continue;
 
-            // Get unpaid installments
+            // Get installments
             var installments = (await connection.QueryAsync<dynamic>(
-                "SELECT InstallmentId, PrincipalAmount, InterestAmount, PaidPrincipal, PaidInterest, PaidPenalty, Status " +
+                "SELECT InstallmentId, PrincipalAmount, InterestAmount, PaidPrincipal, PaidInterest, PaidPenalty, Status, DueDate " +
                 "FROM dbo.LoanInstallments WHERE LoanId = @lid ORDER BY InstallmentId",
                 new { lid = loan.LoanId }, tx)).ToList();
 
-            var totalPaid = lines
-                .Where(l => l.MemberId == memberId && l.AccountCode is "1301" or "1302")
+            var memberLines = lines.Where(l => l.MemberId == memberId).ToList();
+
+            // اصل و سود پرداختی از خطوط ۱۳۰۱/۱۳۰۲ (بدهکار یا بستانکار)
+            var principalInterestPaid = memberLines
+                .Where(l => l.AccountCode is "1301" or "1302")
                 .Sum(l => Math.Max(l.Debit, l.Credit));
 
-            if (totalPaid <= 0) continue;
+            // جریمه از خطوط ۴۱۰۲؛ اگر خط جریمه بدون تفصیلی عضو ثبت شده باشد و سند فقط یک عضو وام داشته باشد،
+            // همان مبلغ به این عضو نسبت داده می‌شود (سندهای دستی معمولاً این‌گونه‌اند).
+            var penaltyLines = lines.Where(l => l.AccountCode == "4102").ToList();
+            if (loanMembers.Count > 1)
+                penaltyLines = penaltyLines.Where(l => l.MemberId == memberId).ToList();
+            var paidPenalty = Money.Round(penaltyLines.Sum(l => Math.Max(l.Debit, l.Credit)));
+
+            if (principalInterestPaid <= 0m && paidPenalty <= 0m) continue;
 
             // Get occurredAt from journal
             var occurredAt = await connection.QuerySingleAsync<DateTime>(
                 "SELECT OccurredAt FROM dbo.Journals WHERE JournalId = @id", new { id = journalId }, tx);
 
-            // Insert payment
+            // Check for waived interest: lines with 4101/4102 where member matches
+            var waivedAmount = memberLines
+                .Where(l => (l.AccountCode is "4101" or "4102") && l.Debit > 0)
+                .Sum(l => l.Debit);
+
+            // Allocate across installments
+            var allocations = new List<(long InstallmentId, int Type, decimal Amount)>();
+            var remainingPaid = principalInterestPaid;
+            var remainingPenalty = paidPenalty;
+            var penaltyDailyRate = ((decimal)loan.PenaltyAnnualRatePercent / 100m) / 365m;
+            long? lastPenaltyInstallmentId = null;
+
+            foreach (var inst in installments)
+            {
+                if (remainingPaid <= 0m && remainingPenalty <= 0m) break;
+
+                var needPrincipal = Math.Max(0m, (decimal)inst.PrincipalAmount - (decimal)inst.PaidPrincipal);
+                var needInterest = Math.Max(0m, (decimal)inst.InterestAmount - (decimal)inst.PaidInterest);
+                var baseBefore = needPrincipal + needInterest;
+
+                // همه مبالغ با سیاست واحد پول (ریال، بدون اعشار) گرد می‌شوند.
+                var allocPrincipal = Money.Round(Math.Min(needPrincipal, remainingPaid));
+                remainingPaid -= allocPrincipal;
+                var allocInterest = Money.Round(Math.Min(needInterest, remainingPaid));
+                remainingPaid -= allocInterest;
+
+                // جریمه فقط به قسطی تعلق می‌گیرد که در تاریخ سند دیرکرد دارد؛
+                // باقی‌مانده کسری پرداخت نباید به قسط بعدی سرریز شود.
+                var allocPenalty = 0m;
+                if (Money.IsPayable(remainingPenalty) && baseBefore > 0m)
+                {
+                    var dueDate = ((DateTime)inst.DueDate).Date;
+                    var overdueDays = Math.Max(0, (occurredAt.Date - dueDate).Days);
+                    if (overdueDays > 0)
+                    {
+                        var requiredPenalty = Money.Round(baseBefore * penaltyDailyRate * overdueDays);
+                        var requiredRemaining = Money.NonNegative(requiredPenalty - (decimal)inst.PaidPenalty);
+                        if (Money.IsPayable(requiredRemaining))
+                        {
+                            allocPenalty = Money.Round(Math.Min(requiredRemaining, remainingPenalty));
+                            remainingPenalty -= allocPenalty;
+                        }
+                    }
+                }
+
+                var allocWaived = 0m;
+                if (Money.IsPayable(waivedAmount))
+                {
+                    allocWaived = Money.Round(Math.Min(waivedAmount, Math.Max(0m, needInterest - allocInterest)));
+                    waivedAmount -= allocWaived;
+                }
+
+                if (Money.IsPayable(allocPrincipal)) allocations.Add((inst.InstallmentId, 3, allocPrincipal));
+                if (Money.IsPayable(allocInterest)) allocations.Add((inst.InstallmentId, 2, allocInterest));
+                if (Money.IsPayable(allocPenalty))
+                {
+                    allocations.Add((inst.InstallmentId, 1, allocPenalty));
+                    lastPenaltyInstallmentId = inst.InstallmentId;
+                }
+                if (Money.IsPayable(allocWaived)) allocations.Add((inst.InstallmentId, 4, allocWaived));
+            }
+
+            // جریمهٔ باقی‌مانده (اختلاف گرد کردن) به آخرین قسط جریمه‌دار اضافه می‌شود
+            // تا مبلغ پرداخت و مجموع تخصیص‌ها همیشه برابر بمانند.
+            if (Money.IsPayable(remainingPenalty) && lastPenaltyInstallmentId.HasValue)
+            {
+                allocations.Add((lastPenaltyInstallmentId.Value, 1, Money.Round(remainingPenalty)));
+                remainingPenalty = 0m;
+            }
+
+            // Insert payment (شامل جریمه، هم‌خوان با مبلغ سند)
             const string sqlInsPayment = @"
 INSERT INTO dbo.LoanPayments (LoanId, MemberId, PaidAt, Amount, IsApproved, ApprovedAt, ApprovedBy, Notes, CreatedAt)
 OUTPUT INSERTED.PaymentId
@@ -5274,108 +5541,42 @@ VALUES (@LoanId, @MemberId, @PaidAt, @Amount, 1, @ApprovedAt, @ApprovedBy, @Note
                 LoanId = loan.LoanId,
                 MemberId = memberId,
                 PaidAt = occurredAt,
-                Amount = totalPaid,
+                Amount = Money.Round(principalInterestPaid + paidPenalty),
                 ApprovedAt = occurredAt,
                 ApprovedBy = "admin",
                 Notes = $"ManualJournal:{journalId}"
             }, tx);
 
-            // Check for waived interest: lines with 4101/4102 where member matches
-            var waivedAmount = lines
-                .Where(l => l.MemberId == memberId && l.AccountCode is "4101" or "4102" && l.Debit > 0)
-                .Sum(l => l.Debit);
-
-            // Allocate across installments
-            var remainingPaid = totalPaid;
-            foreach (var inst in installments)
-            {
-                if (remainingPaid <= 0) break;
-                var needPrincipal = Math.Max(0, (decimal)inst.PrincipalAmount - (decimal)inst.PaidPrincipal);
-                var needInterest = Math.Max(0, (decimal)inst.InterestAmount - (decimal)inst.PaidInterest);
-                var needPenalty = 0m;
-
-                var allocPrincipal = Math.Min(needPrincipal, remainingPaid);
-                remainingPaid -= allocPrincipal;
-                var allocInterest = Math.Min(needInterest, remainingPaid);
-                remainingPaid -= allocInterest;
-                var allocPenalty = Math.Min(needPenalty, remainingPaid);
-                remainingPaid -= allocPenalty;
-
-                var allocWaived = 0m;
-                if (waivedAmount > 0)
-                {
-                    allocWaived = Math.Min(waivedAmount, needInterest - allocInterest);
-                    waivedAmount -= allocWaived;
-                }
-
-                if (allocPrincipal > 0)
-                {
-                    const string sqlAlloc = @"
+            const string sqlAlloc = @"
 INSERT INTO dbo.LoanPaymentAllocations (PaymentId, InstallmentId, Amount, Type)
 VALUES (@PaymentId, @InstallmentId, @Amount, @Type)";
-                    await connection.ExecuteAsync(sqlAlloc, new { PaymentId = paymentId, InstallmentId = inst.InstallmentId, Amount = allocPrincipal, Type = 3 }, tx);
-                }
-                if (allocInterest > 0)
-                    await connection.ExecuteAsync("INSERT INTO dbo.LoanPaymentAllocations (PaymentId, InstallmentId, Amount, Type) VALUES (@p, @i, @a, 2)",
-                        new { p = paymentId, i = inst.InstallmentId, a = allocInterest }, tx);
-                if (allocPenalty > 0)
-                    await connection.ExecuteAsync("INSERT INTO dbo.LoanPaymentAllocations (PaymentId, InstallmentId, Amount, Type) VALUES (@p, @i, @a, 1)",
-                        new { p = paymentId, i = inst.InstallmentId, a = allocPenalty }, tx);
-                if (allocWaived > 0)
-                    await connection.ExecuteAsync("INSERT INTO dbo.LoanPaymentAllocations (PaymentId, InstallmentId, Amount, Type) VALUES (@p, @i, @a, 4)",
-                        new { p = paymentId, i = inst.InstallmentId, a = allocWaived }, tx);
+            foreach (var alloc in allocations)
+            {
+                await connection.ExecuteAsync(sqlAlloc, new
+                {
+                    PaymentId = paymentId,
+                    InstallmentId = alloc.InstallmentId,
+                    Amount = alloc.Amount,
+                    Type = alloc.Type
+                }, tx);
             }
 
-            // Recompute installment statuses using the Undo method's logic
-            const string sqlRecompute = @"
-UPDATE li
-SET
-  PaidPrincipal = ISNULL(x.PaidPrincipal, 0),
-  PaidInterest  = ISNULL(x.PaidInterest, 0),
-  PaidPenalty   = ISNULL(x.PaidPenalty, 0),
-  Status = CASE
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0)) >= (li.PrincipalAmount + li.InterestAmount) - 0.01 THEN 3
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0) + ISNULL(x.PaidPenalty,0)) > 0 THEN 2
-    ELSE 1
-  END
-FROM dbo.LoanInstallments li
-OUTER APPLY (
-  SELECT
-    SUM(CASE WHEN a.Type = 3 THEN a.Amount ELSE 0 END) AS PaidPrincipal,
-    SUM(CASE WHEN a.Type = 2 THEN a.Amount ELSE 0 END) AS PaidInterest,
-    SUM(CASE WHEN a.Type = 1 THEN a.Amount ELSE 0 END) AS PaidPenalty
-  FROM dbo.LoanPaymentAllocations a
-  JOIN dbo.LoanPayments p ON p.PaymentId = a.PaymentId
-  WHERE p.LoanId = li.LoanId
-    AND a.InstallmentId = li.InstallmentId
-) x
-WHERE li.LoanId = @loanId";
-
-            await connection.ExecuteAsync(sqlRecompute, new { loanId = loan.LoanId }, tx);
-
-            // Update loan status
-            const string sqlUpdateLoanStatus = @"
-UPDATE l
-SET
-  Status = CASE
-    WHEN r.RemainingCount <= 0 THEN 5
-    WHEN p.HasPayments = 1 THEN 3
-    WHEN d.HasDisbursement = 1 THEN 3
-    ELSE 2
-  END,
-  UpdatedAt = GETUTCDATE()
-FROM dbo.Loans l
-CROSS APPLY (SELECT COUNT(1) AS RemainingCount FROM dbo.LoanInstallments WHERE LoanId = l.LoanId AND Status <> 3) r
-CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.LoanPayments WHERE LoanId = l.LoanId) THEN 1 ELSE 0 END AS HasPayments) p
+            // تضمین نهایی: مبلغ پرداخت همیشه برابر مجموع تخصیص‌های واقعی
+            // (اصل + سود + جریمه) است تا مغایرت وام و سند پیش نیاید.
+            await connection.ExecuteAsync(@"
+UPDATE p
+SET Amount = x.Total
+FROM dbo.LoanPayments p
 CROSS APPLY (
-  SELECT CASE WHEN EXISTS (
-    SELECT 1 FROM dbo.vw_ApprovedJournals j
-    WHERE j.Notes LIKE '%LoanDisburse%'
-      AND j.Notes LIKE CONCAT('%Loan:', l.LoanId, '%')
-  ) THEN 1 ELSE 0 END AS HasDisbursement
-) d
-WHERE l.LoanId = @loanId";
-            await connection.ExecuteAsync(sqlUpdateLoanStatus, new { loanId = loan.LoanId }, tx);
+    SELECT SUM(a.Amount) AS Total
+    FROM dbo.LoanPaymentAllocations a
+    WHERE a.PaymentId = p.PaymentId
+      AND a.Type IN (1, 2, 3)
+) x
+WHERE p.PaymentId = @paymentId", new { paymentId }, tx);
+
+            // هم‌ترازسازی دفتر وام از روی تخصیص‌ها (منبع واحد حقیقت)
+            await LoanLedger.ReconcileAsync(connection, loan.LoanId, tx);
         }
     }
 
@@ -5478,58 +5679,10 @@ WHERE p.LoanId = @loanId
 DELETE FROM dbo.LoanPaymentAllocations WHERE PaymentId IN (SELECT PaymentId FROM @OrphanPayments);
 DELETE FROM dbo.LoanPayments WHERE PaymentId IN (SELECT PaymentId FROM @OrphanPayments);";
 
-        const string sqlRecompute = @"
-UPDATE li
-SET
-  PaidPrincipal = ISNULL(x.PaidPrincipal, 0),
-  PaidInterest  = ISNULL(x.PaidInterest, 0),
-  PaidPenalty   = ISNULL(x.PaidPenalty, 0),
-  Status = CASE
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0)) >= (li.PrincipalAmount + li.InterestAmount) - 0.01 THEN 3
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0) + ISNULL(x.PaidPenalty,0)) > 0 THEN 2
-    ELSE 1
-  END
-FROM dbo.LoanInstallments li
-OUTER APPLY (
-  SELECT
-    SUM(CASE WHEN a.Type = 3 THEN a.Amount ELSE 0 END) AS PaidPrincipal,
-    SUM(CASE WHEN a.Type = 2 THEN a.Amount ELSE 0 END) AS PaidInterest,
-    SUM(CASE WHEN a.Type = 1 THEN a.Amount ELSE 0 END) AS PaidPenalty
-  FROM dbo.LoanPaymentAllocations a
-  JOIN dbo.LoanPayments p ON p.PaymentId = a.PaymentId
-  WHERE p.LoanId = li.LoanId
-    AND a.InstallmentId = li.InstallmentId
-) x
-WHERE li.LoanId = @loanId";
-
-        const string sqlUpdateLoanStatus = @"
-UPDATE l
-SET
-  Status = CASE
-    WHEN r.RemainingCount <= 0 THEN 5
-    WHEN p.HasPayments = 1 THEN 3
-    WHEN d.HasDisbursement = 1 THEN 3
-    ELSE 2
-  END,
-  UpdatedAt = GETUTCDATE()
-FROM dbo.Loans l
-CROSS APPLY (SELECT COUNT(1) AS RemainingCount FROM dbo.LoanInstallments WHERE LoanId = l.LoanId AND Status <> 3) r
-CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.LoanPayments WHERE LoanId = l.LoanId) THEN 1 ELSE 0 END AS HasPayments) p
-CROSS APPLY (
-  SELECT CASE WHEN EXISTS (
-    SELECT 1
-    FROM dbo.vw_ApprovedJournals j
-    WHERE j.Notes LIKE '%LoanDisburse%'
-      AND j.Notes LIKE CONCAT('%Loan:', l.LoanId, '%')
-  ) THEN 1 ELSE 0 END AS HasDisbursement
-) d
-WHERE l.LoanId = @loanId";
-
         foreach (var loanId in loanIds)
         {
             await connection.ExecuteAsync(sqlDeleteOrphanManualJournalPayments, new { loanId }, tx);
-            await connection.ExecuteAsync(sqlRecompute, new { loanId }, tx);
-            await connection.ExecuteAsync(sqlUpdateLoanStatus, new { loanId }, tx);
+            await LoanLedger.ReconcileAsync(connection, loanId, tx);
         }
     }
 

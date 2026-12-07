@@ -15,6 +15,46 @@
     return str.replace(rx, function (ch) { return map[ch] || ch; });
   }
 
+  // حداکثر تعداد رقم اعشار را به‌صورت زنده اعمال می‌کند.
+  // فقط روی عناصری که data-max-decimals دارند اثر می‌گذارد و ارقام اضافی
+  // بعد از ممیز را همان لحظه حذف می‌کند (بر paste هم اثر دارد).
+  function enforceMaxDecimals(el) {
+    if (!el || !el.getAttribute) return;
+    var maxAttr = el.getAttribute('data-max-decimals');
+    if (maxAttr === null || maxAttr === '') return;
+    var max = parseInt(maxAttr, 10);
+    if (!(max >= 0)) return;
+
+    var v = el.value;
+    if (!v) return;
+
+    // جداکننده‌های فارسی/عربی را به نقطه تبدیل کن.
+    var s = v.replace(/[٫,]/g, '.');
+    var out = '';
+    var dotSeen = false;
+    var decCount = 0;
+
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (ch >= '0' && ch <= '9') {
+        if (dotSeen) {
+          if (decCount < max) {
+            out += ch;
+            decCount++;
+          }
+        } else {
+          out += ch;
+        }
+      } else if (ch === '.' && !dotSeen) {
+        dotSeen = true;
+        out += ch;
+      }
+      // سایر کاراکترها حذف می‌شوند.
+    }
+
+    if (out !== v) el.value = out;
+  }
+
   function normalizeElement(el) {
     if (!el || el.readOnly || el.disabled) return;
     var t = (el.type || '').toLowerCase();
@@ -22,6 +62,7 @@
       var v = el.value;
       var nv = toLatinDigits(v);
       if (nv !== v) el.value = nv;
+      enforceMaxDecimals(el);
     }
   }
 

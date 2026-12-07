@@ -2,6 +2,7 @@ using Dapper;
 using System.Data;
 using MiniBank.Web.Models;
 using MiniBank.Web.Infrastructure;
+using MiniBank.Web.Services;
 
 namespace MiniBank.Web.Infrastructure.Repositories
 {
@@ -358,58 +359,10 @@ WHERE p.LoanId = @loanId
 DELETE FROM dbo.LoanPaymentAllocations WHERE PaymentId IN (SELECT PaymentId FROM @OrphanPayments);
 DELETE FROM dbo.LoanPayments WHERE PaymentId IN (SELECT PaymentId FROM @OrphanPayments);";
 
-            const string sqlRecompute = @"
-UPDATE li
-SET
-  PaidPrincipal = ISNULL(x.PaidPrincipal, 0),
-  PaidInterest  = ISNULL(x.PaidInterest, 0),
-  PaidPenalty   = ISNULL(x.PaidPenalty, 0),
-  Status = CASE
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0)) >= (li.PrincipalAmount + li.InterestAmount) - 0.01 THEN 3
-    WHEN (ISNULL(x.PaidPrincipal,0) + ISNULL(x.PaidInterest,0) + ISNULL(x.PaidPenalty,0)) > 0 THEN 2
-    ELSE 1
-  END
-FROM dbo.LoanInstallments li
-OUTER APPLY (
-  SELECT
-    SUM(CASE WHEN a.Type = 3 THEN a.Amount ELSE 0 END) AS PaidPrincipal,
-    SUM(CASE WHEN a.Type = 2 THEN a.Amount ELSE 0 END) AS PaidInterest,
-    SUM(CASE WHEN a.Type = 1 THEN a.Amount ELSE 0 END) AS PaidPenalty
-  FROM dbo.LoanPaymentAllocations a
-  JOIN dbo.LoanPayments p ON p.PaymentId = a.PaymentId
-  WHERE p.LoanId = li.LoanId
-    AND a.InstallmentId = li.InstallmentId
-) x
-WHERE li.LoanId = @loanId";
-
-            const string sqlUpdateLoanStatus = @"
-UPDATE l
-SET
-  Status = CASE
-    WHEN r.RemainingCount <= 0 THEN 5
-    WHEN p.HasPayments = 1 THEN 3
-    WHEN d.HasDisbursement = 1 THEN 3
-    ELSE 2
-  END,
-  UpdatedAt = GETUTCDATE()
-FROM dbo.Loans l
-CROSS APPLY (SELECT COUNT(1) AS RemainingCount FROM dbo.LoanInstallments WHERE LoanId = l.LoanId AND Status <> 3) r
-CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.LoanPayments WHERE LoanId = l.LoanId) THEN 1 ELSE 0 END AS HasPayments) p
-CROSS APPLY (
-  SELECT CASE WHEN EXISTS (
-    SELECT 1
-    FROM dbo.vw_ApprovedJournals j
-    WHERE j.Notes LIKE '%LoanDisburse%'
-      AND j.Notes LIKE CONCAT('%Loan:', l.LoanId, '%')
-  ) THEN 1 ELSE 0 END AS HasDisbursement
-) d
-WHERE l.LoanId = @loanId";
-
             foreach (var loanId in loanIds)
             {
                 await connection.ExecuteAsync(sqlDeleteOrphanManualJournalPayments, new { loanId }, tx);
-                await connection.ExecuteAsync(sqlRecompute, new { loanId }, tx);
-                await connection.ExecuteAsync(sqlUpdateLoanStatus, new { loanId }, tx);
+                await LoanLedger.ReconcileAsync(connection, loanId, tx);
             }
         }
     }

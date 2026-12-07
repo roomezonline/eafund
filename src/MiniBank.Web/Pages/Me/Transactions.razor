@@ -24,6 +24,7 @@
 <style>
   :root{--c-bg:#f7f9fc;--c-card:#ffffff;--c-border:#e5e7eb;--c-text:#0f172a;--c-muted:#64748b;--c-brand:#0ea5e9;--c-ok:#16a34a;--c-warn:#f59e0b;--c-bad:#dc2626}
   .me-shell{max-width:980px;margin:0 auto;padding:16px 14px 80px;direction:rtl}
+  @@media (min-width: 1200px){.me-shell{max-width:1480px}}
   .tx{background:var(--c-card);border:1px solid var(--c-border);border-radius:16px;padding:12px;margin-bottom:10px}
   .card.accent{border-color:#bae6fd;background:linear-gradient(180deg,#ffffff,#f0f9ff)}
   .title{font-weight:950;color:#0f172a;margin-bottom:8px}
@@ -105,7 +106,7 @@
   .op-badge i{font-size:10px}
   .op-in{background:#dcfce7;border-color:#bbf7d0;color:#166534}
   .op-out{background:#fee2e2;border-color:#fecaca;color:#991b1b}
-  .op-inst{background:#dbeafe;border-color:#bfdbfe;color:#1e40af}
+  .op-interest{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
   .op-loan{background:#ede9fe;border-color:#ddd6fe;color:#5b21b6}
   .op-neutral{background:#f1f5f9;border-color:#e2e8f0;color:#475569}
   .amt-cell{font-weight:950;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
@@ -448,6 +449,7 @@
   private DateTime? _cursorOccurredAt;
   private long? _cursorTransactionId;
   private long? _cursorJournalId;
+  private string? _cursorRootCode;
   private bool _hasMore;
 
   private bool _showTxDialog;
@@ -484,6 +486,7 @@
       _cursorOccurredAt = null;
       _cursorTransactionId = null;
       _cursorJournalId = null;
+      _cursorRootCode = null;
       _hasMore = false;
 
       // Force reload selection from selector if we are admin
@@ -619,6 +622,7 @@
       _cursorOccurredAt = null;
       _cursorTransactionId = null;
       _cursorJournalId = null;
+      _cursorRootCode = null;
     }
     catch
     {
@@ -627,6 +631,7 @@
       _cursorOccurredAt = null;
       _cursorTransactionId = null;
       _cursorJournalId = null;
+      _cursorRootCode = null;
       await LoadMoreInternalAsync(fromDate, toDate);
     }
     finally
@@ -651,7 +656,8 @@
       _pageSize,
       _cursorOccurredAt,
       _cursorTransactionId,
-      _cursorJournalId)).ToList();
+      _cursorJournalId,
+      _cursorRootCode)).ToList();
 
     if (page.Count > 0)
     {
@@ -682,6 +688,7 @@
       _cursorOccurredAt = last.OccurredAt;
       _cursorTransactionId = last.TransactionId;
       _cursorJournalId = last.JournalId;
+      _cursorRootCode = last.RootCode;
     }
 
     _hasMore = page.Count >= _pageSize;
@@ -883,20 +890,21 @@
   private static string OpCls(string? operation, decimal net)
   {
     var op = string.IsNullOrWhiteSpace(operation) ? OpLabel(net) : operation!;
-    if (op.Contains("قسط")) return "op-inst";
-    if (op.Contains("پرداخت")) return "op-loan";
-    if (op.Contains("واریز")) return "op-in";
     if (op.Contains("برداشت")) return "op-out";
+    if (op.Contains("قسط") || op.Contains("وام")) return "op-loan";
+    if (op.Contains("سود")) return "op-interest";
+    if (op.Contains("واریز")) return "op-in";
     return "op-neutral";
   }
 
   private static string OpIcon(string? operation, decimal net)
   {
     var op = string.IsNullOrWhiteSpace(operation) ? OpLabel(net) : operation!;
+    if (op.Contains("برداشت")) return "fa-solid fa-arrow-up";
     if (op.Contains("قسط")) return "fa-solid fa-rotate";
     if (op.Contains("پرداخت")) return "fa-solid fa-hand-holding-dollar";
+    if (op.Contains("سود")) return "fa-solid fa-percent";
     if (op.Contains("واریز")) return "fa-solid fa-arrow-down";
-    if (op.Contains("برداشت")) return "fa-solid fa-arrow-up";
     return "fa-solid fa-minus";
   }
 }

@@ -1,4 +1,5 @@
 @using System.Globalization
+@using System.Text.Json
 @using MiniBank.Web.Models
 @using MiniBank.Web.Components.Extensions
 @using MiniBank.Web.Components.DesignSystem
@@ -16,6 +17,20 @@
 <div class="loan-mje2-container">
   <div class="header-blue-bar">@(EditLoanId.HasValue && EditLoanId.Value > 0 ? "ویرایش وام" : "ایجاد وام")</div>
   <div class="header-yellow-bar-1">@HeaderStepTitle</div>
+
+  @if (!IsEditLoanMode)
+  {
+    <div class="loan-draft-bar">
+      <span class="loan-draft-hint">
+        <i class="fa-solid fa-floppy-disk"></i>
+        پیش‌نویس فرم به‌صورت خودکار روی این دستگاه ذخیره می‌شود
+      </span>
+      <button type="button" class="loan-clear-form-btn" @onclick="RequestClearLoanForm" disabled="@_isSaving" title="پاک کردن اطلاعات فرم و پیش‌نویس ذخیره‌شده روی این دستگاه">
+        <i class="fa-solid fa-eraser"></i> خالی کردن فرم
+      </button>
+    </div>
+  }
+
   <div class="form-section">
 
     <DsMultiStepForm CurrentStep="@_currentStep"
@@ -376,7 +391,7 @@
 
             <div class="step2-field step2-field-wide">
               <div class="step2-label">یادداشت</div>
-              <input class="form-input step2-input" @bind="_notes" />
+              <input class="form-input step2-input" @bind="_notes" @bind:after="MarkLoanDraftDirty" />
             </div>
           </div>
 
@@ -595,7 +610,7 @@
               </div>
 
               <div style="margin-top: 8px; display:flex; align-items:center; gap:8px; justify-content:flex-start;color:#B30000">
-                <input type="checkbox" id="ignoreCoverage" @bind="_ignoreGuarantorCoverage" />
+                <input type="checkbox" id="ignoreCoverage" @bind="_ignoreGuarantorCoverage" @bind:after="MarkLoanDraftDirty" />
                 <label for="ignoreCoverage" style="margin:0">چشم‌پوشی از شرط ۱۰۰٪ تضمین</label>
               </div>
               @if (_guarantorCoverageError)
@@ -763,12 +778,87 @@
       </div>
 
       <button type="button" class="btn-delete" @onclick="Cancel" disabled="@_isSaving">انصراف</button>
+
+      @if (!IsEditLoanMode)
+      {
+        <button type="button" class="loan-clear-form-btn loan-clear-form-btn-bottom" @onclick="RequestClearLoanForm" disabled="@_isSaving">
+          <i class="fa-solid fa-eraser"></i> خالی کردن فرم و پیش‌نویس ذخیره‌شده
+        </button>
+      }
     </div>
 
   </div>
 </div>
 
+<DsConfirm Show="@_showClearLoanDraftConfirm"
+           Title="خالی کردن فرم ایجاد وام"
+           Message="تمام اطلاعات واردشده در همه مراحل و پیش‌نویس ذخیره‌شده روی این دستگاه پاک می‌شود. این عمل قابل بازگشت نیست."
+           Variant="danger"
+           ConfirmText="پاک کن"
+           CancelText="انصراف"
+           StackButtons="false"
+           ShowWarning="true"
+           OnConfirm="@ConfirmClearLoanFormAsync"
+           OnCancel="@CancelClearLoanForm" />
+
 <style>
+  /* نوار پیش‌نویس خودکار + دکمه خالی کردن فرم */
+  .loan-draft-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 8px 0 10px;
+    padding: 8px 10px;
+    border: 1px dashed #bfdbfe;
+    border-radius: 12px;
+    background: #eff6ff;
+  }
+
+  .loan-draft-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #1d4ed8;
+  }
+
+  .loan-clear-form-btn {
+    background: #fff1f2;
+    color: #be123c;
+    border: 1.5px solid #fda4af;
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .loan-clear-form-btn:hover {
+    background: #ffe4e6;
+    transform: translateY(-1px);
+  }
+
+  .loan-clear-form-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .loan-clear-form-btn-bottom {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 4px;
+  }
+
   .loan-factor-label { font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #333; }
 
   .money-inline {
@@ -931,6 +1021,15 @@
 
   private bool _isSaving;
 
+  private bool IsEditLoanMode => EditLoanId.HasValue && EditLoanId.Value > 0;
+
+  // --- پیش‌نویس خودکار فرم ایجاد وام (localStorage) ---
+  private const string LoanCreateDraftKey = "mje.loan-create.draft.v1";
+  private CancellationTokenSource? _loanDraftCts;
+  private bool _isRestoringLoanDraft;
+  private bool _showClearLoanDraftConfirm;
+  private bool _loanDraftSuppressed;
+
   private int _currentStep = 1;
   private readonly List<string> _stepLabels = new() { "اعتبارسنجی", "تصویب مبلغ", "ضامنین", "تایید نهایی" };
 
@@ -1018,6 +1117,38 @@
 
   private readonly List<GuarantorRow> _guarantors = new();
 
+  // شکل ذخیره‌سازی پیش‌نویس فرم در localStorage (نسخه‌دار تا تغییر ساختار داده مشکل ایجاد نکند)
+  private sealed class LoanCreateDraft
+  {
+    public int Version { get; set; } = 1;
+    public int CurrentStep { get; set; } = 1;
+    public string? MemberCode { get; set; }
+    public string? LoanFactorStr { get; set; }
+    public string? ApprovedPrincipalStr { get; set; }
+    public string? PrincipalStr { get; set; }
+    public string? TermMonthsStr { get; set; }
+    public string? DisbursedAt { get; set; }
+    public string? AnnualRateText { get; set; }
+    public string? PenaltyRateText { get; set; }
+    public string? ManualEmiStr { get; set; }
+    public bool ManualEmiTouched { get; set; }
+    public string? Notes { get; set; }
+    public bool IgnoreGuarantorCoverage { get; set; }
+    public string? NewGuarantorMemberCode { get; set; }
+    public string? NewGuarantorAmountStr { get; set; }
+    public string? NewGuarantorLockPercentStr { get; set; }
+    public DateTime SavedAtUtc { get; set; }
+    public List<LoanCreateDraftGuarantor> Guarantors { get; set; } = new();
+  }
+
+  private sealed class LoanCreateDraftGuarantor
+  {
+    public string? MemberCode { get; set; }
+    public string? AmountStr { get; set; }
+    public string? LockPercentStr { get; set; }
+    public bool IsApplicantSelfGuarantee { get; set; }
+  }
+
   private string? _newGuarantorMemberCode;
   private bool _newGuarantorMemberError;
   private bool _newGuarantorAmountError;
@@ -1073,9 +1204,308 @@
 
     if (EditLoanId.HasValue && EditLoanId.Value > 0)
       await LoadLoanForEditAsync(EditLoanId.Value);
+    else
+      await TryRestoreLoanDraftAsync();
 
     await LoadCurrentRateAndPreviewAsync();
     await RunCreditCheckAsync();
+  }
+
+  // ===== پیش‌نویس خودکار فرم ایجاد وام =====
+  // هر تغییری در فرم (انتخاب متقاضی، مبلغ، اقساط، نرخ‌ها، ضامن‌ها، یادداشت و مرحله) با تاخیر کوتاه
+  // در localStorage همان دستگاه ذخیره می‌شود تا با بسته شدن/رفرش صفحه اطلاعات از دست نرود.
+  private bool HasLoanFormData()
+    => !string.IsNullOrWhiteSpace(_memberCode)
+       || ParseMoney(_approvedPrincipalStr) > 0m
+       || !string.IsNullOrWhiteSpace(_principalStr)
+       || !string.IsNullOrWhiteSpace(_termMonthsStr)
+       || _guarantors.Count > 0
+       || !string.IsNullOrWhiteSpace(_notes);
+
+  private void MarkLoanDraftDirty()
+  {
+    if (_isRestoringLoanDraft || _isSaving || IsEditLoanMode) return;
+    _ = ScheduleLoanDraftSaveAsync();
+  }
+
+  private async Task ScheduleLoanDraftSaveAsync()
+  {
+    _loanDraftCts?.Cancel();
+    _loanDraftCts = new CancellationTokenSource();
+    var ct = _loanDraftCts.Token;
+
+    try
+    {
+      await Task.Delay(200, ct);
+      await SaveLoanDraftNowAsync();
+    }
+    catch (TaskCanceledException)
+    {
+    }
+  }
+
+  private async Task SaveLoanDraftNowAsync()
+  {
+    if (IsEditLoanMode || _loanDraftSuppressed) return;
+
+    if (!HasLoanFormData())
+    {
+      await RemoveLoanDraftAsync();
+      return;
+    }
+
+    var draft = new LoanCreateDraft
+    {
+      CurrentStep = _currentStep,
+      MemberCode = _memberCode,
+      LoanFactorStr = _loanFactorStr,
+      ApprovedPrincipalStr = _approvedPrincipalStr,
+      PrincipalStr = _principalStr,
+      TermMonthsStr = _termMonthsStr,
+      DisbursedAt = _disbursedAt == default ? null : _disbursedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+      AnnualRateText = _currentAnnualRateText,
+      PenaltyRateText = _currentPenaltyRateText,
+      ManualEmiStr = _manualEmiStr,
+      ManualEmiTouched = _manualEmiTouched,
+      Notes = _notes,
+      IgnoreGuarantorCoverage = _ignoreGuarantorCoverage,
+      NewGuarantorMemberCode = _newGuarantorMemberCode,
+      NewGuarantorAmountStr = _newGuarantorAmountStr,
+      NewGuarantorLockPercentStr = _newGuarantorLockPercentStr,
+      SavedAtUtc = DateTime.UtcNow,
+      Guarantors = _guarantors.Select(g => new LoanCreateDraftGuarantor
+      {
+        MemberCode = g.GuarantorMemberIdStr,
+        AmountStr = g.AmountStr,
+        LockPercentStr = g.LockPercentStr,
+        IsApplicantSelfGuarantee = g.IsApplicantSelfGuarantee
+      }).ToList()
+    };
+
+    try
+    {
+      var json = JsonSerializer.Serialize(draft);
+      await JS.InvokeVoidAsync("localStorage.setItem", LoanCreateDraftKey, json);
+    }
+    catch
+    {
+      // ذخیره پیش‌نویس هرگز نباید مانع کار فرم شود.
+    }
+  }
+
+  private async Task RemoveLoanDraftAsync()
+  {
+    try
+    {
+      _loanDraftCts?.Cancel();
+      await JS.InvokeVoidAsync("localStorage.removeItem", LoanCreateDraftKey);
+    }
+    catch
+    {
+    }
+  }
+
+  private async Task TryRestoreLoanDraftAsync()
+  {
+    if (EditLoanId.HasValue && EditLoanId.Value > 0) return;
+
+    try
+    {
+      var json = await JS.InvokeAsync<string?>("localStorage.getItem", LoanCreateDraftKey);
+      if (string.IsNullOrWhiteSpace(json)) return;
+
+      var draft = JsonSerializer.Deserialize<LoanCreateDraft>(json);
+      if (draft == null) return;
+
+      _isRestoringLoanDraft = true;
+      _loanDraftSuppressed = false;
+
+      _currentStep = Math.Clamp(draft.CurrentStep, 1, 4);
+      _memberCode = string.IsNullOrWhiteSpace(draft.MemberCode) ? null : draft.MemberCode;
+      _loanFactorStr = draft.LoanFactorStr ?? "";
+      _approvedPrincipalStr = string.IsNullOrWhiteSpace(draft.ApprovedPrincipalStr) ? "0" : draft.ApprovedPrincipalStr!;
+      _principalStr = draft.PrincipalStr;
+      _termMonthsStr = draft.TermMonthsStr ?? "";
+
+      if (!string.IsNullOrWhiteSpace(draft.DisbursedAt)
+          && DateTime.TryParseExact(draft.DisbursedAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var disbursedAt))
+      {
+        _disbursedAt = disbursedAt.Date;
+        _disbursedAtTouched = true;
+      }
+
+      if (!string.IsNullOrWhiteSpace(draft.AnnualRateText))
+      {
+        _currentAnnualRateText = draft.AnnualRateText;
+        _annualRateTouched = true;
+      }
+
+      if (!string.IsNullOrWhiteSpace(draft.PenaltyRateText))
+      {
+        _currentPenaltyRateText = draft.PenaltyRateText;
+        _penaltyRateTouched = true;
+      }
+
+      _manualEmiStr = draft.ManualEmiStr;
+      _manualEmiTouched = draft.ManualEmiTouched;
+      _notes = draft.Notes;
+      _ignoreGuarantorCoverage = draft.IgnoreGuarantorCoverage;
+      _newGuarantorMemberCode = draft.NewGuarantorMemberCode;
+      _newGuarantorLockPercentStr = string.IsNullOrWhiteSpace(draft.NewGuarantorLockPercentStr) ? "100" : draft.NewGuarantorLockPercentStr!;
+      _newGuarantorAmountStr = draft.NewGuarantorAmountStr;
+
+      _guarantors.Clear();
+      foreach (var g in draft.Guarantors ?? new List<LoanCreateDraftGuarantor>())
+      {
+        if (string.IsNullOrWhiteSpace(g.MemberCode)) continue;
+        _guarantors.Add(new GuarantorRow
+        {
+          GuarantorMemberIdStr = g.MemberCode,
+          AmountStr = string.IsNullOrWhiteSpace(g.AmountStr) ? "0" : g.AmountStr!,
+          LockPercentStr = string.IsNullOrWhiteSpace(g.LockPercentStr) ? "100" : g.LockPercentStr!,
+          IsApplicantSelfGuarantee = g.IsApplicantSelfGuarantee
+        });
+      }
+
+      if (!string.IsNullOrWhiteSpace(_memberCode))
+      {
+        // بارگذاری مجدد اطلاعات خانوار/وام‌های فعال متقاضی؛ سپس مقادیر دقیق ذخیره‌شده بازنویسی می‌شوند.
+        await OnMemberChanged(_memberCode);
+        _loanFactorStr = draft.LoanFactorStr ?? _loanFactorStr;
+        _approvedPrincipalStr = string.IsNullOrWhiteSpace(draft.ApprovedPrincipalStr) ? _approvedPrincipalStr : draft.ApprovedPrincipalStr!;
+
+        if (_guarantors.Count > 0)
+          await RefreshGuarantorsAndValidateAsync(showToasts: false);
+
+        if (!string.IsNullOrWhiteSpace(_newGuarantorMemberCode))
+          await LoadNewGuarantorFinancialsAsync();
+      }
+
+      if (string.IsNullOrWhiteSpace(_principalStr) && ParseMoney(_approvedPrincipalStr) > 0)
+        _principalStr = ToMoney(ParseMoney(_approvedPrincipalStr));
+
+      if (_currentStep >= 2 && _nextLoanNumberText == "-")
+      {
+        try
+        {
+          _nextLoanNumberText = (await LoanService.GetNextLoanNumberAsync()).ToString(CultureInfo.InvariantCulture);
+        }
+        catch
+        {
+          _nextLoanNumberText = "-";
+        }
+      }
+
+      _pendingScrollToStep = _currentStep;
+      await RecalcScheduleAsync();
+
+      _isRestoringLoanDraft = false;
+
+      Toasts.Info("پیش‌نویس فرم وام بازیابی شد؛ می‌توانید ادامه دهید.");
+    }
+    catch
+    {
+      _isRestoringLoanDraft = false;
+    }
+  }
+
+  private void RequestClearLoanForm()
+  {
+    if (!HasLoanFormData())
+    {
+      _ = ResetLoanFormAsync();
+      return;
+    }
+
+    _showClearLoanDraftConfirm = true;
+  }
+
+  private void CancelClearLoanForm()
+  {
+    _showClearLoanDraftConfirm = false;
+  }
+
+  private async Task ConfirmClearLoanFormAsync()
+  {
+    _showClearLoanDraftConfirm = false;
+    await ResetLoanFormAsync();
+  }
+
+  private async Task ResetLoanFormAsync()
+  {
+    _loanDraftCts?.Cancel();
+    _isRestoringLoanDraft = true;
+
+    _currentStep = 1;
+    _memberCode = null;
+    _loanFactorStr = "";
+    _approvedPrincipalStr = "0";
+    _principalStr = null;
+    _termMonthsStr = "";
+    _disbursedAt = DateTime.Today;
+    _disbursedAtTouched = false;
+    _currentAnnualRateText = null;
+    _currentPenaltyRateText = null;
+    _annualRateTouched = false;
+    _penaltyRateTouched = false;
+    _manualEmiStr = null;
+    _manualEmiTouched = false;
+    _notes = null;
+    _ignoreGuarantorCoverage = false;
+    _snapshotsByMemberCode.Clear();
+    _guarantors.Clear();
+    _newGuarantorMemberCode = null;
+    _newGuarantorLockPercentStr = "100";
+    _newGuarantorAmountStr = "0";
+    _newGuarantorNetPrincipalStr = "0";
+    _newGuarantorNetInterestStr = "0";
+    _newGuarantorExistingLockedStr = "0";
+    _newGuarantorAvailableCapitalStr = "0";
+    _newGuarantorMemberError = false;
+    _newGuarantorAmountError = false;
+    _activeLoans.Clear();
+    _householdBalances.Clear();
+    _householdRiskRows.Clear();
+    _householdLockedByCode.Clear();
+    _applicantAvailableCapital = 0m;
+    _applicantAvailableCapitalStr = "0";
+    _householdAvailableCapital = 0m;
+    _householdAvailableCapitalStr = "0";
+    _step1BlockMessage = null;
+    _step1HasActiveLoanBlock = false;
+    _scheduleRows.Clear();
+    _scheduleErrorText = null;
+    _previewEmiText = null;
+    _penaltyDailyAmountText = "0";
+    _nextLoanNumberText = "-";
+    _creditCheckResult = "-";
+    _creditCheckNotes = "-";
+
+    _memberError = false;
+    _principalError = false;
+    _termError = false;
+    _disbursedError = false;
+    _annualRateError = false;
+    _penaltyRateError = false;
+    _loanFactorError = false;
+    _approvedPrincipalError = false;
+    _approvedPrincipalErrorText = null;
+    _guarantorCoverageError = false;
+    _guarantorCoverageErrorText = null;
+    _guarantorCoveragePercentText = "-";
+    _nextStepError = null;
+    _finalSubmitError = null;
+    _pendingScrollToStep = 1;
+
+    await RemoveLoanDraftAsync();
+
+    _loanDraftSuppressed = false;
+    _isRestoringLoanDraft = false;
+
+    await EnsureDefaultRatesLoadedAsync();
+    StateHasChanged();
+
+    Toasts.Success("فرم و پیش‌نویس ذخیره‌شده روی این دستگاه پاک شد.");
   }
 
   private async Task LoadLoanForEditAsync(long loanId)
@@ -1270,6 +1700,7 @@
     _pendingScrollToStep = _currentStep;
     if (_currentStep == 2)
       _ = EnsureDefaultRatesLoadedAsync();
+    MarkLoanDraftDirty();
     StateHasChanged();
     return Task.CompletedTask;
   }
@@ -1309,6 +1740,7 @@
     await RunCreditCheckAsync();
     await LoadMemberActiveLoansAsync();
     await LoadHouseholdBalancesAsync();
+    MarkLoanDraftDirty();
     await Task.CompletedTask;
   }
 
@@ -1489,6 +1921,7 @@
     _principalStr = v;
     await LoadCurrentRateAndPreviewAsync();
     await RecalcScheduleAsync();
+    MarkLoanDraftDirty();
   }
 
   private async Task OnManualEmiChanged(string? v)
@@ -1496,12 +1929,14 @@
     _manualEmiTouched = true;
     _manualEmiStr = v;
     await RecalcScheduleAsync();
+    MarkLoanDraftDirty();
   }
 
   private async Task OnTermMonthsInput(ChangeEventArgs e)
   {
     _termMonthsStr = e.Value?.ToString() ?? string.Empty;
     await RecalcScheduleAsync();
+    MarkLoanDraftDirty();
   }
 
   private async Task OnAnnualRateInput(ChangeEventArgs e)
@@ -1509,6 +1944,7 @@
     _currentAnnualRateText = e.Value?.ToString() ?? string.Empty;
     _annualRateTouched = true;
     await RecalcScheduleAsync();
+    MarkLoanDraftDirty();
   }
 
   private async Task OnPenaltyRateInput(ChangeEventArgs e)
@@ -1516,6 +1952,7 @@
     _currentPenaltyRateText = e.Value?.ToString() ?? string.Empty;
     _penaltyRateTouched = true;
     await RecalcScheduleAsync();
+    MarkLoanDraftDirty();
   }
 
   private int _scheduleCalcVersion;
@@ -1636,6 +2073,7 @@
     DisbursedAtString = raw;
     await LoadCurrentRateAndPreviewAsync();
     await RecalcScheduleAsync();
+    MarkLoanDraftDirty();
   }
 
   private static decimal ParseMoney(string? s)
@@ -2097,6 +2535,7 @@
     if (_currentStep == 2)
       await EnsureDefaultRatesLoadedAsync();
     _pendingScrollToStep = _currentStep;
+    MarkLoanDraftDirty();
     StateHasChanged();
     await Task.CompletedTask;
   }
@@ -2125,6 +2564,7 @@
     _approvedPrincipalStr = ToMoney(approved);
 
     Validate(showToasts: false);
+    MarkLoanDraftDirty();
     StateHasChanged();
     return Task.CompletedTask;
   }
@@ -2154,6 +2594,7 @@
     _loanFactorStr = factor.ToString("0.##", CultureInfo.InvariantCulture);
 
     Validate(showToasts: false);
+    MarkLoanDraftDirty();
     StateHasChanged();
     return Task.CompletedTask;
   }
@@ -2163,6 +2604,7 @@
     if (_isSaving) return;
     if (_currentStep > 1) _currentStep--;
     _pendingScrollToStep = _currentStep;
+    MarkLoanDraftDirty();
     StateHasChanged();
     await Task.CompletedTask;
   }
@@ -2187,6 +2629,7 @@
   {
     if (index < 0 || index >= _guarantors.Count) return;
     _guarantors.RemoveAt(index);
+    MarkLoanDraftDirty();
     StateHasChanged();
   }
 
@@ -2305,18 +2748,21 @@
         _newGuarantorAvailableCapitalStr = "0";
         _newGuarantorAmountStr = "0";
         _newGuarantorLockPercentStr = "100";
+        MarkLoanDraftDirty();
         StateHasChanged();
         return;
       }
     }
 
     await RecalcNewGuarantorLockedAmountAsync();
+    MarkLoanDraftDirty();
   }
 
   private Task OnNewGuarantorPercentInput(ChangeEventArgs e)
   {
     _newGuarantorLockPercentStr = e.Value?.ToString() ?? "";
     _ = RecalcNewGuarantorLockedAmountAsync();
+    MarkLoanDraftDirty();
     return Task.CompletedTask;
   }
 
@@ -2324,6 +2770,7 @@
   {
     _newGuarantorAmountStr = v ?? "0";
     await SyncNewGuarantorPercentFromAmountAsync();
+    MarkLoanDraftDirty();
   }
 
   private async Task LoadNewGuarantorFinancialsAsync()
@@ -2395,6 +2842,7 @@
     {
       await Task.Yield();
       StateHasChanged();
+      MarkLoanDraftDirty();
     }
   }
 
@@ -2475,6 +2923,7 @@
     _newGuarantorAvailableCapitalStr = "0";
     _newGuarantorMemberError = false;
     _newGuarantorAmountError = false;
+    MarkLoanDraftDirty();
     StateHasChanged();
   }
 
@@ -2558,6 +3007,8 @@
           annualRatePercentOverride,
           penaltyAnnualRatePercentOverride);
       }
+      _loanDraftSuppressed = true;
+      await RemoveLoanDraftAsync();
       await OnSaved.InvokeAsync();
     }
     catch (Exception ex)

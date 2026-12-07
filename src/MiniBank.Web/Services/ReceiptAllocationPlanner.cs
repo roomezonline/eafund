@@ -270,13 +270,13 @@ namespace MiniBank.Web.Services
                     Amount = Round(cash),
                     Principal = Round(split.Principal),
                     Interest = Round(split.Interest),
-                    Penalty = Round(split.Penalty),
+                    Penalty = RoundRial(split.Penalty),
                     LoanId = loan.LoanId,
                     PeriodLabel = BuildInstallmentPeriodLabel(split.Rows),
                     InstallmentCount = split.Rows.Count
                 });
 
-                plan.PenaltyAmount += Round(split.Penalty);
+                plan.PenaltyAmount += RoundRial(split.Penalty);
                 pool = Math.Max(0m, pool - Round(cash));
             }
 
@@ -431,6 +431,9 @@ namespace MiniBank.Web.Services
 
         private static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
+        // جریمه در واحد ریال (بدون اعشار) محاسبه و ثبت می‌شود تا با مبالغ اقساط وام هم‌خوان باشد.
+        private static decimal RoundRial(decimal value) => Math.Round(value, 0, MidpointRounding.AwayFromZero);
+
         private static readonly string[] PersianMonthNames =
         {
             "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
@@ -561,11 +564,11 @@ namespace MiniBank.Web.Services
                     Math.Max(0m, payment.Installment.InterestAmount - payment.Installment.PaidInterest);
 
                 var required = baseAmount * dailyRate * overdueDays;
-                required = Math.Max(0m, required - Math.Max(0m, payment.Installment.PaidPenalty));
+                required = RoundRial(Math.Max(0m, required - Math.Max(0m, payment.Installment.PaidPenalty)));
                 total += required;
             }
 
-            return total;
+            return RoundRial(total);
         }
 
         private sealed class InstallmentSplit
